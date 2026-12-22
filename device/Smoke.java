@@ -35,7 +35,8 @@ public class Smoke extends Instrumentation {
         new Thread(
             () -> {
               try {
-                while (android.os.SystemClock.elapsedRealtime() - lastStep < 150000) Thread.sleep(2000);
+                while (android.os.SystemClock.elapsedRealtime() - lastStep < 150000)
+                  Thread.sleep(2000);
               } catch (InterruptedException complete) {
                 return;
               }
@@ -74,12 +75,27 @@ public class Smoke extends Instrumentation {
           }
         });
     android.graphics.Bitmap bitmap = getUiAutomation().takeScreenshot();
-    try (FileOutputStream out =
-        new FileOutputStream(
-            new File(getTargetContext().getExternalFilesDir(null), name + ".png"))) {
+    ContentResolver resolver = getTargetContext().getContentResolver();
+    ContentValues image = new ContentValues();
+    image.put("_display_name", name + ".png");
+    image.put("relative_path", "Pictures/MusicCleanSmoke");
+    image.put("mime_type", "image/png");
+    image.put("is_pending", 1);
+    Uri uri = resolver.insert(MediaStore.Images.Media.getContentUri("external_primary"), image);
+    try (OutputStream out = resolver.openOutputStream(uri)) {
       require(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out), "screenshot");
     } finally {
       bitmap.recycle();
+    }
+    image.clear();
+    image.put("is_pending", 0);
+    require(resolver.update(uri, image, null, null) == 1, "publish test screenshot");
+    try (android.database.Cursor row =
+        resolver.query(uri, new String[] {"_display_name"}, null, null, null)) {
+      require(row != null && row.moveToFirst(), "test screenshot path");
+      Bundle data = new Bundle();
+      data.putString("capture_" + name, row.getString(0));
+      sendStatus(1, data);
     }
   }
 
