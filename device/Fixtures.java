@@ -74,4 +74,43 @@ public final class Fixtures extends ContentProvider {
   public int update(Uri u, ContentValues v, String s, String[] a) {
     return 0;
   }
+
+  // Only the matching, signed instrumentation target can request a generated test item.
+  @Override
+  public android.os.Bundle call(String method, String arg, android.os.Bundle extras) {
+    String caller = getCallingPackage();
+    if (!"tone".equals(method)
+        || !"org.musicclean.local".equals(caller)
+        || getContext()
+                .getPackageManager()
+                .checkSignatures(android.os.Binder.getCallingUid(), android.os.Process.myUid())
+            != 0) throw new SecurityException();
+    long token = android.os.Binder.clearCallingIdentity();
+    try {
+      ContentResolver r = getContext().getContentResolver();
+      ContentValues v = new ContentValues();
+      v.put("_display_name", "mc-test-" + java.util.UUID.randomUUID() + ".mp3");
+      v.put("relative_path", "Music/MusicCleanConsent/");
+      v.put("mime_type", "audio/mpeg");
+      v.put("is_pending", 1);
+      Uri u =
+          r.insert(android.provider.MediaStore.Audio.Media.getContentUri("external_primary"), v);
+      try (InputStream in = new FileInputStream(tone);
+          OutputStream out = r.openOutputStream(u)) {
+        byte[] b = new byte[8192];
+        for (int n; (n = in.read(b)) != -1; ) out.write(b, 0, n);
+      }
+      v.clear();
+      v.put("is_pending", 0);
+      r.update(u, v, null, null);
+      getContext().grantUriPermission(caller, u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      android.os.Bundle result = new android.os.Bundle();
+      result.putString("uri", u.toString());
+      return result;
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    } finally {
+      android.os.Binder.restoreCallingIdentity(token);
+    }
+  }
 }

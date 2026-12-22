@@ -186,7 +186,19 @@ public class Smoke extends Instrumentation {
     require(l.count("summary WHERE r=" + c + " AND n=10") == 1, "10 copies");
     second.entries.clear();
     second.add(root("D"));
-    long d = scan(l, second.snapshot(), 100);
+    long interrupted = l.nextScanId();
+    l.start(interrupted, second.snapshot());
+    Library.paused = true;
+    Thread.sleep(200);
+    require(Library.busy, "pause ignored");
+    Library.stop = true;
+    Library.paused = false;
+    while (Library.busy) Thread.sleep(20);
+    require(
+        "בוטלה".equals(l.one("SELECT state FROM runs WHERE id=" + interrupted)), "cancel ignored");
+    long d = scan(l, l.one("SELECT config FROM runs WHERE id=" + interrupted), 100);
+    require(l.count("summary WHERE r=" + d + " AND free>0") == 0, "unknown storage estimate");
+
     require(l.count("summary WHERE r=" + d + " AND n=100 AND extra=99") == 1, "100 copies");
     report.putString(
         "scope",
@@ -362,6 +374,16 @@ public class Smoke extends Instrumentation {
           l.query("SELECT id FROM files WHERE " + where + " ORDER BY name")) {
         while (files.moveToNext()) ids.add(files.getLong(0));
       }
+      long links = l.count("evidence WHERE r=" + id + " AND kind IN ('פרטים','צליל')");
+      require(
+          l.count(
+                  "evidence e LEFT JOIN files a ON e.a=a.id LEFT JOIN files b ON e.b=b.id WHERE"
+                      + " e.r="
+                      + id
+                      + " AND (a.r<>e.r OR b.r<>e.r OR a.id IS NULL OR b.id IS NULL OR e.a>=e.b)")
+              == 0,
+          "foreign candidates");
+      report.putLong("extendedLinks", links);
       checkpoint("descriptors");
       int direct = l.direct.get();
       require(direct >= 4, "direct file descriptors " + direct);
@@ -420,9 +442,16 @@ public class Smoke extends Instrumentation {
       Clean a = (Clean) startActivitySync(launch);
       checkpoint("home");
       capture(a, "home");
-      runOnMainSync(() -> a.go(a::locations));
+      runOnMainSync(a::fresh);
       checkpoint("locations");
       capture(a, "scan");
+      runOnMainSync(
+          () -> {
+            a.wizard.scope.add(root("B"));
+            a.go(a.wizard::options);
+            a.onBackPressed();
+            require(a.wizard.scope.entries.size() == 1, "lost selection");
+          });
       runOnMainSync(() -> a.go(a::groupsPage));
       checkpoint("groups");
       capture(a, "results");
@@ -441,6 +470,26 @@ public class Smoke extends Instrumentation {
       require(
           Cases.analyze(Cases.create(l, ids.subList(0, 2)).toString()).contains("סך השירים · 2"),
           "case import");
+      runOnMainSync(
+          () -> {
+            a.sort = 4;
+            a.browser.st.down = true;
+            a.format = "mp3";
+            a.browser.query(false);
+          });
+      for (int i = 0; i < 60 && a.browser.count == 0; i++) Thread.sleep(100);
+      require(
+          a.browser.count == 8 && a.browser.sql.contains("modified DESC"), "date sort and format");
+      runOnMainSync(
+          () -> {
+            a.format = "";
+            a.sort = 0;
+            a.browser.st.down = false;
+            a.browser.list.setSelection(8);
+          });
+      waitForIdleSync();
+      sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_UP);
+      waitForIdleSync();
       report.putString("search", "B=5 clear=8 cases=2");
 
       runOnMainSync(() -> a.go(() -> a.file(ids.get(0))));
@@ -585,8 +634,15 @@ public class Smoke extends Instrumentation {
       report.putString(
           "strict",
           l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + strict));
+      checkpoint("media to folder");
+      Scope folder = new Scope();
+      folder.mode = 4;
+      folder.add(root("B"));
+      long after = scan(l, folder.snapshot(), 5);
+      require(l.count("files WHERE r=" + after + " AND name LIKE 'B-%'") == 5, "media leak");
       checkpoint("delete");
       removalChecks(l, id, ids, generated, report);
+      consent(a, l, report);
       report.putString("result", "MUSIC_CLEAN_PASS");
       status = Activity.RESULT_OK;
     } catch (Throwable e) {
@@ -600,5 +656,62 @@ public class Smoke extends Instrumentation {
       monitor.interrupt();
       finish(status, report);
     }
+  }
+
+  void consent(Clean a, Library l, Bundle report) throws Exception {
+    checkpoint("external media");
+    String item =
+        l.resolver
+            .call(Uri.parse("content://org.musicclean.fixtures"), "tone", null, null)
+            .getString("uri");
+    Scope only = new Scope();
+    only.mode = 4;
+    only.add(item);
+    long run = scan(l, only.snapshot(), 1);
+    long id = Long.parseLong(l.one("SELECT id FROM files WHERE r=" + run));
+    require(
+        item.equals(l.one("SELECT uri FROM files WHERE id=" + id))
+            && l.one("SELECT name FROM files WHERE id=" + id).startsWith("mc-test-"),
+        "isolated test URI");
+    for (boolean accept : new boolean[] {false, true}) {
+      Removal op = new Removal(l, run, Collections.singletonList(id), null);
+      runOnMainSync(
+          () -> {
+            a.r = run;
+            a.picks.clear();
+            a.picks.add(id);
+            a.requestSystem(op, false);
+          });
+      boolean clicked = false;
+      for (int retry = 0; retry < 100 && !clicked; retry++) {
+        Thread.sleep(150);
+        android.view.accessibility.AccessibilityNodeInfo root =
+            getUiAutomation().getRootInActiveWindow();
+        if (root == null
+            || !String.valueOf(root.getPackageName()).contains("providers.media")
+            || a.awaiting != op) continue;
+        for (var b :
+            root.findAccessibilityNodeInfosByViewId("android:id/button" + (accept ? "1" : "2")))
+          if (b.isEnabled() && b.isClickable()) {
+            clicked =
+                b.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+            break;
+          }
+      }
+      require(clicked, "system dialog " + accept + " " + op.errors);
+      for (int retry = 0; retry < 100; retry++) {
+        Thread.sleep(100);
+        waitForIdleSync();
+        if (a.awaiting == null && !Library.busy) break;
+      }
+      require(
+          a.awaiting == null
+              && op.completed == (accept ? 1 : 0)
+              && l.count("files WHERE id=" + id + " AND removed=1") == op.completed,
+          "consent " + accept + " " + op.errors);
+      if (!accept) require(l.digest(Uri.parse(item)).size > 0, "cancel lost data");
+    }
+    report.putString(
+        "consent", "other app media: system cancel preserved, confirm removed, reconciled");
   }
 }

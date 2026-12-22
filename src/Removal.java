@@ -68,6 +68,7 @@ final class Removal {
         || k.contains("/./")
         || k.contains(":../")
         || protectedPath(l, k)) return false;
+    if (protectedPath(l, u.toString())) return false;
     if (media(u)) {
       // A general media read permission never authorizes deletion.
       try (Cursor a =

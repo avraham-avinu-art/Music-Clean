@@ -198,7 +198,7 @@ final class Library {
     if ("media".equals(root.getAuthority())
         && root.getPathSegments().size() == 4
         && root.getPathSegments().get(1).equals("audio")) {
-      media(root.getPathSegments().get(0), root);
+      media(root.getPathSegments().get(0), root, role);
       return;
     }
     boolean folder = DocumentsContract.isTreeUri(root) && root.getPathSegments().size() == 2;
@@ -259,10 +259,10 @@ final class Library {
   }
 
   void media(String volume) throws Exception {
-    media(volume, null);
+    media(volume, null, 0);
   }
 
-  void media(String volume, Uri item) throws Exception {
+  void media(String volume, Uri item, int role) throws Exception {
     Uri base = item == null ? MediaStore.Audio.Media.getContentUri(volume) : item;
     String version = null;
     try {
@@ -286,14 +286,14 @@ final class Library {
             null,
             null)) {
       while (c.moveToNext()) {
-        Uri u = ContentUris.withAppendedId(base, c.getLong(0));
+        Uri u = item != null ? item : ContentUris.withAppendedId(base, c.getLong(0));
 
         discover(
             u,
             c.getString(1),
             volume + "/" + c.getString(2),
             volume,
-            0,
+            role,
             c.getLong(3),
             c.getLong(4) * 1000,
             0);
