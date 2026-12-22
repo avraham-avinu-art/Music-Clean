@@ -749,6 +749,14 @@ public class Smoke extends Instrumentation {
         item.equals(l.one("SELECT uri FROM files WHERE id=" + id))
             && l.one("SELECT name FROM files WHERE id=" + id).startsWith("mc-test-"),
         "isolated test URI");
+    // Toasts and transitions can briefly own the active accessibility root.
+    // Require the focused MediaProvider window and this exact pending request.
+    UiAutomation automation = getUiAutomation();
+    android.accessibilityservice.AccessibilityServiceInfo info = automation.getServiceInfo();
+    info.flags |=
+        android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+    automation.setServiceInfo(info);
     for (boolean accept : new boolean[] {false, true}) {
       Removal op = new Removal(l, run, Collections.singletonList(id), null);
       runOnMainSync(
@@ -759,22 +767,32 @@ public class Smoke extends Instrumentation {
             a.requestSystem(op, false);
           });
       boolean clicked = false;
-      for (int retry = 0; retry < 100 && !clicked; retry++) {
-        Thread.sleep(150);
-        android.view.accessibility.AccessibilityNodeInfo root =
-            getUiAutomation().getRootInActiveWindow();
-        if (root == null
-            || !String.valueOf(root.getPackageName()).contains("providers.media")
-            || a.awaiting != op) continue;
-        for (var b :
-            root.findAccessibilityNodeInfosByViewId("android:id/button" + (accept ? "1" : "2")))
-          if (b.isEnabled() && b.isClickable()) {
-            clicked =
-                b.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
-            break;
+      Set<String> windows = new LinkedHashSet<>();
+      for (int retry = 0; retry < 120 && !clicked; retry++) {
+        Thread.sleep(180);
+        boolean[] expected = {false};
+        runOnMainSync(() -> expected[0] = a.awaiting == op);
+        if (!expected[0]) continue;
+        if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache();
+        for (var window : automation.getWindows()) {
+          if (!window.isFocused()) continue;
+          var root = window.getRoot();
+          if (root == null) continue;
+          String pkg = String.valueOf(root.getPackageName());
+          windows.add(pkg);
+          if (!pkg.contains("providers.media")) continue;
+          for (var b :
+              root.findAccessibilityNodeInfosByViewId("android:id/button" + (accept ? "1" : "2"))) {
+            if (b.isEnabled() && b.isVisibleToUser() && b.isClickable()) {
+              clicked =
+                  b.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+              break;
+            }
           }
+          if (clicked) break;
+        }
       }
-      require(clicked, "system dialog " + accept + " " + op.errors);
+      require(clicked, "system dialog " + accept + " focused=" + windows + " errors=" + op.errors);
       for (int retry = 0; retry < 100; retry++) {
         Thread.sleep(100);
         waitForIdleSync();
