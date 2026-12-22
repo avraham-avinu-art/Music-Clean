@@ -127,7 +127,7 @@ public class Smoke extends Instrumentation {
             && l.count("known") == 1
             && l.count("permanent") == 0
             && l.count("decisions WHERE a='prior-a'") == 1
-            && l.count("runs WHERE id=1") == 1
+            && l.count("runs WHERE id=1704067200000") == 1
             && l.prefs.getString("prefer", "").equals("primary"),
         "upgrade data");
     l.sql("DELETE FROM decisions WHERE a='prior-a'");
@@ -532,7 +532,21 @@ public class Smoke extends Instrumentation {
             a.wizard.add(generated.get(0).toString());
             a.refresh();
           });
+      Library.worker.submit(() -> {}).get();
       capture(a, "wizard");
+      runOnMainSync(
+          () -> {
+            boolean shown = false;
+            for (int i = 0; i < a.page.getChildCount(); i++) {
+              if (a.page.getChildAt(i) instanceof android.widget.Button b) {
+                String text = b.getText().toString();
+                if (text.contains("mc-" + seed + "-0.mp3")
+                    && text.contains("ניתן לקריאה")
+                    && !text.contains("תיקיות משנה")) shown = true;
+              }
+            }
+            require(shown, "selected filename or status missing");
+          });
       runOnMainSync(
           () -> {
             a.fresh();
@@ -684,6 +698,7 @@ public class Smoke extends Instrumentation {
       checkpoint("delete");
       removalChecks(l, id, ids, generated, report);
       checkpoint("foreground");
+      Thread.sleep(2800);
       Scope foreground = new Scope();
       foreground.add(root("D"));
       foreground.mode = 4;

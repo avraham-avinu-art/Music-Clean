@@ -48,45 +48,57 @@ final class ScanWizard {
       long n = scope.entries.values().stream().filter(p -> p.role != 2).count();
       a.h("מיקומים שנבחרו · " + n);
       for (Scope.Place p : scope.entries.values()) {
-        Button b =
-            a.button(
-                p.label()
-                    + "\n"
-                    + (p.role == 1
-                        ? "מוגנת"
-                        : p.role == 2
-                            ? "מחוץ לסריקה"
-                            : p.deep ? "כולל תיקיות משנה" : "ללא תיקיות משנה"),
-                () -> edit(p));
-        String label = b.getText().toString();
+        boolean tree = p.tree();
+        String role =
+            p.role == 1
+                ? "מוגן ממחיקה"
+                : p.role == 2
+                    ? "מחוץ לסריקה"
+                    : tree
+                        ? (p.deep ? "כולל תיקיות משנה" : "ללא תיקיות משנה")
+                        : p.uri.startsWith("media:") ? "כונן" : "קובץ";
+        Button b = a.button(p.label() + "\n" + role + " · בודקים גישה", () -> edit(p));
         Library.worker.execute(
             () -> {
-              String status;
+              String access;
               try {
-                if (p.uri.startsWith("media:"))
-                  status =
+                if (p.uri.startsWith("media:")) {
+                  access =
                       android.provider.MediaStore.getExternalVolumeNames(a)
                                   .contains(p.uri.substring(6))
                               && a.checkSelfPermission(a.permission()) == 0
                           ? "קריאה"
                           : "אין גישה";
-                else {
-                  Uri u = Uri.parse(p.uri);
-                  androidx.documentfile.provider.DocumentFile d =
-                      android.provider.DocumentsContract.isTreeUri(u)
-                              && u.getPathSegments().size() == 2
-                          ? androidx.documentfile.provider.DocumentFile.fromTreeUri(a, u)
-                          : androidx.documentfile.provider.DocumentFile.fromSingleUri(a, u);
-                  status =
-                      d == null || !d.canRead()
-                          ? "לא זמין"
-                          : d.canWrite() ? "קריאה וכתיבה" : "קריאה בלבד";
+                } else {
+                  Uri uri = Uri.parse(p.uri);
+                  if (tree) {
+                    var d = androidx.documentfile.provider.DocumentFile.fromTreeUri(a, uri);
+                    access =
+                        d == null || !d.canRead()
+                            ? "לא זמין"
+                            : d.canWrite() ? "קריאה וכתיבה" : "קריאה בלבד";
+                  } else {
+                    try (Cursor c =
+                        l.resolver.query(
+                            uri,
+                            new String[] {android.provider.OpenableColumns.DISPLAY_NAME},
+                            null,
+                            null,
+                            null)) {
+                      if (c != null && c.moveToFirst() && !c.isNull(0) && !c.getString(0).isEmpty())
+                        p.display = c.getString(0);
+                    }
+                    try (android.content.res.AssetFileDescriptor fd =
+                        l.resolver.openAssetFileDescriptor(uri, "r")) {
+                      access = fd == null ? "לא זמין" : "ניתן לקריאה";
+                    }
+                  }
                 }
-              } catch (Exception e) {
-                status = "לא זמין";
+              } catch (Exception unavailable) {
+                access = "לא זמין";
               }
-              String info = status;
-              a.ui.post(() -> b.setText(label + " · " + info));
+              String caption = p.label() + "\n" + role + " · " + access;
+              a.ui.post(() -> b.setText(caption));
             });
       }
       if (n > 0) a.primary(editing ? "שמירה ורענון הספרייה" : "התחל סריקה", this::start);
@@ -148,20 +160,22 @@ final class ScanWizard {
         p.label(),
         media
             ? new String[] {"הסרה מהבחירה"}
-            : new String[] {
-              "הסרה מהבחירה",
-              "תיקייה רגילה",
-              "הגנה מפני מחיקה",
-              "החרגה מהסריקה",
-              p.deep ? "ללא תיקיות משנה" : "כולל תיקיות משנה"
-            },
+            : !p.tree()
+                ? new String[] {"הסרה מהבחירה", "קובץ רגיל", "הגנה מפני מחיקה", "החרגה מהסריקה"}
+                : new String[] {
+                  "הסרה מהבחירה",
+                  "תיקייה רגילה",
+                  "הגנה מפני מחיקה",
+                  "החרגה מהסריקה",
+                  p.deep ? "ללא תיקיות משנה" : "כולל תיקיות משנה"
+                },
         i -> {
           if (i == 0) scope.entries.remove(p.uri);
           else if (i == 4) p.deep = !p.deep;
           else if (i == 1 && p.role == 1) {
             a.confirm(
                 "הסרת הגנה",
-                "ההגנה הקבועה של התיקייה תוסר. עותקים בסריקות קודמות ישמרו על ההגנה שלהם.",
+                "ההגנה הקבועה של המיקום תוסר. עותקים בסריקות קודמות ישמרו על ההגנה שלהם.",
                 () -> {
                   l.sql("DELETE FROM protected WHERE uri=?", p.uri);
                   p.role = 0;

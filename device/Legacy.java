@@ -15,7 +15,7 @@ public class Legacy extends Instrumentation {
     l.sql("INSERT INTO decisions VALUES('prior-a','prior-b','הזיהוי נכון')");
     l.sql(
         "INSERT INTO runs"
-            + " VALUES(1,'הסתיימה','{\"roots\":[],\"policy\":0,\"mode\":2}','legacy',0,0,0)");
+            + " VALUES(1704067200000,'הסתיימה','{\"roots\":[],\"policy\":0,\"mode\":2}','legacy',0,0,0)");
     l.prefs.edit().putString("prefer", "primary").commit();
     Bundle b = new Bundle();
     b.putString("result", "LEGACY_READY");

@@ -19,7 +19,15 @@ final class Scope {
       this.deep = deep;
     }
 
+    volatile String display;
+
+    boolean tree() {
+      Uri u = Uri.parse(uri);
+      return android.provider.DocumentsContract.isTreeUri(u) && u.getPathSegments().size() == 2;
+    }
+
     String label() {
+      if (display != null) return display;
       if (uri.startsWith("media:"))
         return uri.equals("media:external_primary") ? "אחסון פנימי" : uri.substring(6);
       String path = Uri.parse(uri).getLastPathSegment();
@@ -76,7 +84,10 @@ final class Scope {
     if (opaque && media)
       throw new IOException("אי אפשר לוודא שאין חפיפה עם הכונן. בחרו את התיקיות בנפרד.");
     if (policy == 3 && !(manage && ref)) throw new IOException("בחרו תיקייה רגילה ותיקייה מוגנת");
+    JSONObject labels = new JSONObject();
+    for (Place p : entries.values()) if (p.display != null) labels.put(p.uri, p.display);
     return new JSONObject()
+        .put("labels", labels)
         .put("roots", list())
         .put("mode", mode)
         .put("policy", policy)
@@ -148,7 +159,11 @@ final class Scope {
   static String places(String config) {
     try {
       Scope s = new Scope();
-      s.load(new JSONObject(config).getJSONArray("roots"));
+      JSONObject source = new JSONObject(config);
+      s.load(source.getJSONArray("roots"));
+      JSONObject labels = source.optJSONObject("labels");
+      if (labels != null)
+        for (Place p : s.entries.values()) p.display = labels.optString(p.uri, null);
       StringJoiner j = new StringJoiner("\n");
       for (Place p : s.entries.values())
         j.add(p.label() + (p.role == 2 ? " · הוחרגה" : p.role == 1 ? " · מוגנת" : ""));
