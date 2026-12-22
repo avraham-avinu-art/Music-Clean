@@ -323,6 +323,7 @@ final class Library {
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
   final java.util.concurrent.atomic.AtomicLong metadataElapsed = new java.util.concurrent.atomic.AtomicLong();
+  final java.util.concurrent.atomic.AtomicLong hashElapsed = new java.util.concurrent.atomic.AtomicLong();
   boolean strict;
 
   boolean reuse(Cursor c) {
@@ -399,6 +400,7 @@ final class Library {
     long id = num(c, "id");
     if (num(c, "bytes") > 0 && in.getChannel().size() != num(c, "bytes"))
       throw new IOException("גודל הקובץ השתנה");
+    long hashStart = SystemClock.elapsedRealtime();
     AudioHasher.Hashes h;
     String issue = "";
     try {
@@ -410,6 +412,7 @@ final class Library {
       h = AudioHasher.hashStream(in, () -> stop);
       issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
     }
+    hashElapsed.addAndGet(SystemClock.elapsedRealtime() - hashStart);
     long metadataStart = SystemClock.elapsedRealtime();
     String cache =
         strict
@@ -849,6 +852,7 @@ final class Library {
             strict = o.optBoolean("strict", false);
             cached.set(0);
             metadataElapsed.set(0);
+            hashElapsed.set(0);
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
@@ -905,6 +909,7 @@ final class Library {
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
             event("ביצועי קריאה", "זמן מצטבר לקריאת תגיות ואימות שמע (ms): " + metadataElapsed.get());
+            event("ביצועי קריאה", "זמן מצטבר לחישוב חתימות (ms): " + hashElapsed.get());
             event(
                 "אופן הקריאה",
                 "קריאה ישירה: "
