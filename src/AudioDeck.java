@@ -86,7 +86,7 @@ final class AudioDeck {
         (mp, x, y) -> {
           if (player == mp) {
             close();
-            a.toast("לא ניתן להשמיע. בדקו את החיבור לאחסון.");
+            a.toast("לא ניתן לפתוח את הקובץ. בדקו שהכונן מחובר ושהקובץ עדיין קיים.");
           }
           return true;
         });
@@ -182,8 +182,8 @@ final class AudioDeck {
     });
     LinearLayout controls=a.row();controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     controls.setGravity(Gravity.CENTER);
-    TextView previous=control("⏮","העותק או השיר הקודם",false,()->start(ids,index(ids)<0?0:index(ids)-1,compare));
-    TextView next=control("⏭","העותק או השיר הבא",false,()->start(ids,index(ids)<0?0:index(ids)+1,compare));
+    TextView previous=control("⏮","הקודם",false,()->start(ids,index(ids)<0?0:index(ids)-1,compare));
+    TextView next=control("⏭","הבא",false,()->start(ids,index(ids)<0?0:index(ids)+1,compare));
     TextView play=control("▶","השמעה",true,()->{
       if(ready && queue.equals(ids)) pause();
       else start(ids,Math.max(0,index(ids)),compare);
