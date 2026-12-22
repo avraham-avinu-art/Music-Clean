@@ -127,7 +127,7 @@ final class ScanWizard {
       }
       a.compactActions("הוספת תיקייה", () -> a.pick(1), "מיקומים נוספים", this::additionalLocations);
       a.button(
-          "הסרת כל המיקומים שנבחרו",
+          "ניקוי הבחירה",
           () -> {
             wholeDevice = false;
             scope.entries.clear();
@@ -212,7 +212,7 @@ final class ScanWizard {
     if (l.count("sets") > 0) a.button("טעינת מיקומים שמורים", this::saved);
     if (l.count("known") > 0) a.button("הוספה ממיקומים קודמים", this::recent);
     a.button(
-        "שיטות זיהוי והגדרות סריקה",
+        "הגדרות זיהוי מתקדמות",
         () -> a.go(this::options));
   }
 
@@ -324,16 +324,16 @@ final class ScanWizard {
           : "רק קבצים זהים או MP3 עם תוכן זהה. לא מחפשת שירים דומים.", scope.mode == i,
           () -> { scope.mode = i; a.refresh(); });
     }
-    a.actionRow("שיטות מתוך Music Schmil", scope.mode == 0 || scope.mode == 1 || scope.mode == 3 ? a.modes[scope.mode] : "לבחירת מנגנון מקורי או להשוואת תוצאות", () -> a.go(this::methods));
-    a.h("בין אילו קבצים לחפש?");
-    a.actionRow(a.policies[scope.policy], policyHelp(scope.policy), () -> a.choose("טווח ההשוואה",
+    a.actionRow("כלי בדיקה של האפליקציה המקורית", scope.mode == 0 || scope.mode == 1 || scope.mode == 3 ? a.modes[scope.mode] : "לבחירת מנגנון מקורי או להשוואת תוצאות", () -> a.go(this::methods));
+    a.h("האם להשוות גם בין תיקיות שונות?");
+    a.actionRow(a.policies[scope.policy], policyHelp(scope.policy), () -> a.choose("היכן להשוות בין קבצים",
         new String[] {
           a.policies[0] + "\n" + policyHelp(0),
           a.policies[1] + "\n" + policyHelp(1),
           a.policies[2] + "\n" + policyHelp(2),
           a.policies[3] + "\n" + policyHelp(3)
         }, i -> { scope.policy = i; a.refresh(); }));
-    a.option("בדיקה מחדש גם של קבצים שלא השתנו", scope.strict)
+    a.option("קריאה מחדש של כל הקבצים", scope.strict)
         .setOnCheckedChangeListener((v, on) -> scope.strict = on);
     a.note("סימון אפשרות זו יאריך את הסריקה. ללא סימון, המידע על קבצים שלא השתנו עשוי להיקרא מבדיקה קודמת.");
     a.primary("סיום וחזרה לבחירת המיקומים", a::onBackPressed);
