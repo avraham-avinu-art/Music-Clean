@@ -67,6 +67,7 @@ final class Library {
     sql("CREATE TABLE IF NOT EXISTS events(r INTEGER,kind TEXT,detail TEXT)");
     sql("CREATE INDEX IF NOT EXISTS events_scan ON events(r,kind)");
     sql("CREATE INDEX IF NOT EXISTS version_cache ON files(full,bytes)");
+    sql("CREATE INDEX IF NOT EXISTS reuse_lookup ON files(k,uri,bytes,modified,id DESC) WHERE removed=0 AND issue=''");
     sql("CREATE TABLE IF NOT EXISTS decisions(a TEXT,b TEXT,value TEXT,PRIMARY KEY(a,b))");
     sql("CREATE TABLE IF NOT EXISTS ignored(k TEXT PRIMARY KEY)");
     sql("CREATE TABLE IF NOT EXISTS experiments(name TEXT PRIMARY KEY,delta INTEGER,norm INTEGER)");
@@ -311,6 +312,7 @@ final class Library {
   final AtomicInteger cached = new AtomicInteger(),
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
+  final java.util.concurrent.atomic.AtomicLong metadataElapsed = new java.util.concurrent.atomic.AtomicLong();
   boolean strict;
 
   boolean reuse(Cursor c) {
@@ -398,6 +400,7 @@ final class Library {
       h = AudioHasher.hashStream(in, () -> stop);
       issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
     }
+    long metadataStart = SystemClock.elapsedRealtime();
     String cache =
         strict
             ? ""
@@ -440,6 +443,7 @@ final class Library {
       t = AudioMetadata.fromJson(cache);
       rate = new JSONObject(cache).optLong("rate");
     }
+    metadataElapsed.addAndGet(SystemClock.elapsedRealtime() - metadataStart);
     if ("media".equals(u.getAuthority())) {
       try (Cursor current =
           resolver.query(
