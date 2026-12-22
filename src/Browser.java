@@ -310,42 +310,57 @@ final class Browser extends BaseAdapter {
             ? new String[] {"title", "artist", "n", "free", "level", "total"}[st.order]
             : orders[a.sort];
     String direction = st.down ? " DESC" : " ASC";
-    String search =
-        groups
-            ? "SELECT *,g id,r AS scan FROM summary WHERE r="
-                + run
-                + (st.level >= 0 ? " AND level=" + st.level : "")
-                + " AND EXISTS(SELECT 1 FROM bundles b JOIN files x ON x.id=b.f WHERE b.r=summary.r"
-                + " AND b.g=summary.g AND (x.search LIKE ? OR x.search LIKE ? OR x.name LIKE ?))"
-            : "SELECT * FROM (SELECT *,coalesce((SELECT group_concat(DISTINCT engine) FROM groupset"
-                + " WHERE f=files.id),'') matches,coalesce((SELECT available FROM collection"
-                + " WHERE f=files.id),1) online FROM files WHERE "
-                + base()
-                + ") WHERE (search LIKE ? OR search LIKE ? OR name LIKE ?) AND format LIKE ? AND"
-                + " folder LIKE ? AND volume LIKE ? AND matches LIKE ? "
-                + a.filter
-                + (st.field.isEmpty()
-                    ? ""
-                    : st.field.equals("matches") ? " AND matches<>''" : " AND " + st.field + "=?");
-    if (library)
+    // Omit unused filters. LIKE '%%' on the computed matches column would
+    // query group membership for every row even on an unfiltered count.
+    List<String> bind = new ArrayList<>();
+    String search;
+    if (groups) {
       search =
-          search.replace(
-              "groupset WHERE f=files.id",
-              "groupset WHERE f IN (SELECT other.id FROM files other WHERE other.r="
+          "SELECT *,g id,r AS scan FROM summary WHERE r="
+              + run
+              + (st.level >= 0 ? " AND level=" + st.level : "");
+      if (!term.isEmpty())
+        search +=
+            " AND EXISTS(SELECT 1 FROM bundles b JOIN files x ON x.id=b.f WHERE b.r=summary.r AND"
+                + " b.g=summary.g AND (x.search LIKE ? OR x.search LIKE ? OR x.name LIKE ?))";
+    } else {
+      String membership =
+          library
+              ? "f IN (SELECT other.id FROM files other WHERE other.r="
                   + run
-                  + " AND other.k=files.k AND other.full=files.full AND other.removed=0)");
-    String querySql = search;
-    List<String> bind =
-        new ArrayList<>(Arrays.asList("%" + term + "%", "%" + term + "%", "%" + term + "%"));
-    if (!groups) {
-      for (String s : new String[] {a.format, a.folder, a.volume, a.engine})
-        bind.add("%" + s + "%");
-      if (!st.field.isEmpty() && !st.field.equals("matches")) bind.add(st.value);
+                  + " AND other.k=files.k AND other.full=files.full AND other.removed=0)"
+              : "f=files.id";
+      search =
+          "SELECT * FROM (SELECT *,coalesce((SELECT group_concat(DISTINCT engine) FROM groupset"
+              + " WHERE "
+              + membership
+              + "),'') matches,coalesce((SELECT available FROM collection WHERE f=files.id),1)"
+              + " online FROM files WHERE "
+              + base()
+              + ") WHERE 1";
+      if (!term.isEmpty()) search += " AND (search LIKE ? OR search LIKE ? OR name LIKE ?)";
     }
+    if (!term.isEmpty()) for (int i = 0; i < 3; i++) bind.add("%" + term + "%");
+    if (!groups) {
+      String[] fields = {"format", "folder", "volume", "matches"},
+          values = {a.format, a.folder, a.volume, a.engine};
+      for (int i = 0; i < fields.length; i++)
+        if (!values[i].isEmpty()) {
+          search += " AND " + fields[i] + " LIKE ?";
+          bind.add("%" + values[i] + "%");
+        }
+      search += a.filter;
+      if (st.field.equals("matches")) search += " AND matches<>''";
+      else if (!st.field.isEmpty()) {
+        search += " AND " + st.field + "=?";
+        bind.add(st.value);
+      }
+    }
+    String querySql = search;
     io.execute(
         () -> {
           String normalized = MusicIdentity.normalize(term);
-          if (!normalized.isEmpty()) bind.set(1, "%" + normalized + "%");
+          if (!term.isEmpty() && !normalized.isEmpty()) bind.set(1, "%" + normalized + "%");
           String[] params = bind.toArray(new String[0]);
           try {
             int n = Integer.parseInt(l.one("SELECT count(*) FROM (" + querySql + ")", params));

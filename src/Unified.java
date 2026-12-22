@@ -22,6 +22,7 @@ final class Unified {
   }
 
   static void expand(Library l, Store store, AppSettings settings, String scope) throws Exception {
+    EvidenceWriter evidence = new EvidenceWriter(l);
     DescriptorMatches all =
         new DescriptorMatches(
             store,
@@ -47,13 +48,13 @@ final class Unified {
         all.examinedRef =
             ref -> {
               if (!MediaDocument.unwrap(ref).equals(uri))
-                pair(l, id, ref, "נבדק", "מועמד לפי פרטי השיר");
+                evidence.add(id, ref, "נבדק", "מועמד לפי פרטי השיר");
             };
         all.emit =
             m -> {
               if (!MediaDocument.unwrap(m.uri).equals(uri)) {
                 positives.add(m.uri);
-                pair(l, id, m.uri, m.kind.equals("metadata") ? "פרטים" : "צליל", m.reason);
+                evidence.add(id, m.uri, m.kind.equals("metadata") ? "פרטים" : "צליל", m.reason);
               }
             };
         all.metadataMatch(song, tags);
@@ -63,24 +64,42 @@ final class Unified {
           if (!positives.contains(ref) && !MediaDocument.unwrap(ref).equals(uri)) pending.add(ref);
         if (!pending.isEmpty()) {
           var fp = AcousticFingerprint.read(l.ctx, Uri.parse(uri), () -> stop);
-          for (String ref : pending) pair(l, id, ref, "מועמד שמע", fp.reason);
+          for (String ref : pending) evidence.add(id, ref, "מועמד שמע", fp.reason);
           all.acousticMatch(pending, fp);
         }
       }
     }
+    evidence.flush();
   }
 
-  static void pair(Library l, long id, String ref, String kind, String reason) {
-    l.sql(
-        "INSERT OR IGNORE INTO evidence SELECT r,min(id,?),max(id,?),?,? FROM files WHERE r=? AND"
-            + " uri=? AND id<>?",
-        id,
-        id,
-        kind,
-        reason,
-        l.run,
-        MediaDocument.unwrap(ref),
-        id);
+  private static final class EvidenceWriter {
+    final Library l;
+    final List<Object[]> rows = new ArrayList<>(128);
+
+    EvidenceWriter(Library library) {
+      l = library;
+    }
+
+    void add(long id, String ref, String kind, String reason) {
+      rows.add(new Object[] {id, id, kind, reason, l.run, MediaDocument.unwrap(ref), id});
+      if (rows.size() == 128) flush();
+    }
+
+    void flush() {
+      if (rows.isEmpty()) return;
+      l.db.beginTransactionNonExclusive();
+      try {
+        for (Object[] row : rows)
+          l.sql(
+              "INSERT OR IGNORE INTO evidence SELECT r,min(id,?),max(id,?),?,? FROM files WHERE r=?"
+                  + " AND uri=? AND id<>?",
+              row);
+        l.db.setTransactionSuccessful();
+      } finally {
+        l.db.endTransaction();
+      }
+      rows.clear();
+    }
   }
 
   // Consume whole source groups, never connected components. Disjoint groups

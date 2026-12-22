@@ -140,6 +140,26 @@ public class Smoke extends Instrumentation {
     first.add(root("A"));
     String snapshot = first.snapshot();
     long a = scan(l, snapshot, 3);
+    // A-B and B-C alone must not turn into a three-way match.
+    l.db.beginTransactionNonExclusive();
+    try {
+      l.sql("DELETE FROM groupset WHERE r=?", a);
+      long x = Long.parseLong(l.one("SELECT min(id) FROM files WHERE r=" + a));
+      long z = Long.parseLong(l.one("SELECT max(id) FROM files WHERE r=" + a));
+      long y =
+          Long.parseLong(
+              l.one("SELECT id FROM files WHERE r=" + a + " AND id>" + x + " AND id<" + z));
+      for (long[] edge : new long[][] {{x, y}, {y, z}})
+        l.sql("INSERT INTO evidence VALUES(?,?,?,'פרטים','fixture')", a, edge[0], edge[1]);
+      Unified.build(l, a);
+      require(
+          l.count("bundles WHERE r=" + a) == 2
+              && l.count("summary WHERE r=" + a + " AND level=2 AND free=0") == 1,
+          "chain merged");
+    } finally {
+      l.db.endTransaction();
+    }
+    require(l.count("summary WHERE r=" + a + " AND n=3") == 1, "test rollback");
     Scope second = new Scope();
     require(second.entries.isEmpty(), "stale draft");
     second.mode = 4;
@@ -383,6 +403,7 @@ public class Smoke extends Instrumentation {
                       + " AND (a.r<>e.r OR b.r<>e.r OR a.id IS NULL OR b.id IS NULL OR e.a>=e.b)")
               == 0,
           "foreign candidates");
+      require(links >= 3, "missing extended matches");
       report.putLong("extendedLinks", links);
       checkpoint("descriptors");
       int direct = l.direct.get();
@@ -508,7 +529,7 @@ public class Smoke extends Instrumentation {
           () -> {
             a.fresh();
             require(a.wizard.scope.entries.isEmpty(), "inherited selection");
-            a.wizard.add(root("B"));
+            a.wizard.add(generated.get(0).toString());
             a.refresh();
           });
       capture(a, "wizard");
@@ -524,6 +545,22 @@ public class Smoke extends Instrumentation {
                             "SELECT g FROM summary WHERE r=" + again + " ORDER BY level LIMIT 1")));
           });
       capture(a, "group");
+      runOnMainSync(() -> a.go(() -> a.compare(ids.subList(0, 2))));
+      capture(a, "compare");
+      runOnMainSync(
+          () -> {
+            a.r = id;
+            a.selectScope(id);
+            a.picks.add(ids.get(1));
+            a.go(a::management);
+          });
+      capture(a, "manage");
+      runOnMainSync(
+          () -> {
+            a.picks.clear();
+            a.r = again;
+          });
+
       runOnMainSync(
           () -> {
             a.go(() -> a.play(ids.subList(0, 2)));
@@ -609,8 +646,12 @@ public class Smoke extends Instrumentation {
                   && data.contains("timing")
                   && data.contains("mc-" + seed),
               "export incomplete");
-          if (json) require(new org.json.JSONArray(data).length() > 5, "JSON invalid");
-          else require(data.startsWith("\uFEFFtable,row,column,value"), "CSV header");
+          if (json) {
+            require(new org.json.JSONArray(data).length() > 5, "JSON invalid");
+            require(
+                Backup.legacy(new org.json.JSONArray(data)).getJSONArray("sets").length() == 1,
+                "legacy parser");
+          } else require(data.startsWith("\uFEFFtable,row,column,value"), "CSV header");
         } finally {
           result.delete();
         }
@@ -642,6 +683,26 @@ public class Smoke extends Instrumentation {
       require(l.count("files WHERE r=" + after + " AND name LIKE 'B-%'") == 5, "media leak");
       checkpoint("delete");
       removalChecks(l, id, ids, generated, report);
+      checkpoint("foreground");
+      Scope foreground = new Scope();
+      foreground.add(root("D"));
+      foreground.mode = 4;
+      String chosen = foreground.snapshot();
+      runOnMainSync(
+          () -> {
+            a.start(chosen);
+            Library.paused = true;
+          });
+      capture(a, "progress");
+      require(Library.busy && Library.paused, "service pause");
+      Library.paused = false;
+      while (Library.busy) Thread.sleep(40);
+      require(
+          l.count("files WHERE r=" + l.run) == 100
+              && "הסתיימה".equals(l.one("SELECT state FROM runs WHERE id=" + l.run)),
+          "foreground completion");
+      Thread.sleep(800);
+      runOnMainSync(a::home);
       consent(a, l, report);
       report.putString("result", "MUSIC_CLEAN_PASS");
       status = Activity.RESULT_OK;

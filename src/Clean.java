@@ -951,6 +951,8 @@ public final class Clean extends Activity {
                     i -> {
                       if (i == 0) {
                         r = id;
+                        if (l.count("summary WHERE r=" + id) == 0
+                            && l.count("groupset WHERE r=" + id) > 0) rebuild(id);
                         picks.clear();
                         home();
                       }
@@ -1328,12 +1330,25 @@ public final class Clean extends Activity {
                   : "יש דמיון בין פרטי השירים. האזינו לפני שמחליטים אם זו אותה הקלטה.");
       why =
           l.one(
-              "SELECT group_concat(DISTINCT engine||' · '||reason) FROM groupset WHERE r="
+              "WITH members AS (SELECT f FROM bundles WHERE r="
                   + r
-                  + " AND f IN (SELECT f FROM bundles WHERE g=? AND r="
+                  + " AND g=?) SELECT group_concat(DISTINCT engine||' · '||reason) FROM groupset"
+                  + " WHERE r="
                   + r
-                  + ")",
+                  + " AND f IN members AND (engine,g) IN (SELECT engine,g FROM groupset WHERE r="
+                  + r
+                  + " AND f IN members GROUP BY engine,g HAVING count(*)>=2)",
               g);
+      String links =
+          l.one(
+              "WITH members AS (SELECT f FROM bundles WHERE r="
+                  + r
+                  + " AND g=?) SELECT group_concat(DISTINCT kind||' · '||reason) FROM evidence"
+                  + " WHERE r="
+                  + r
+                  + " AND a IN members AND b IN members AND kind IN ('פרטים','צליל')",
+              g);
+      if (!links.isEmpty()) technical("התאמות בבדיקה המורחבת", links);
     } else if (en.equals("קטלוג"))
       note(
           "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
@@ -1346,7 +1361,7 @@ public final class Clean extends Activity {
                   ? "האפליקציה זיהתה דמיון בצליל."
                   : "האפליקציה מצאה התאמה לפי פרטי השירים.");
     else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
-    technical("פרטי הזיהוי המקוריים", why);
+    if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
     note(
         "המלצה לשמירה · "
             + l.one("SELECT name FROM files WHERE id=" + keep)
@@ -1426,20 +1441,23 @@ public final class Clean extends Activity {
       l.db.endTransaction();
     }
     long scan = r;
-    if (choice == 1 || choice == 3)
-      worker.execute(
-          () -> {
-            try {
-              Unified.build(l, scan);
-              ui.post(
-                  () -> {
-                    if (!isDestroyed() && scan == r) refresh();
-                  });
-            } catch (Exception e) {
-              ui.post(() -> toast("יש לרענן את התוצאות"));
-            }
-          });
+    if (choice == 1 || choice == 3) rebuild(scan);
     refresh();
+  }
+
+  void rebuild(long scan) {
+    worker.execute(
+        () -> {
+          try {
+            Unified.build(l, scan);
+            ui.post(
+                () -> {
+                  if (!isDestroyed() && scan == r) refresh();
+                });
+          } catch (Exception e) {
+            ui.post(() -> toast("יש לרענן את התוצאות"));
+          }
+        });
   }
 
   void compare(List<Long> ids) {
@@ -1454,6 +1472,32 @@ public final class Clean extends Activity {
     button("השוואת שמע", () -> go(() -> play(ids)));
     button(
         "הוספת החלטה ידנית לכל הזוגות", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
+    if (ids.size() > 2) {
+      note("בחרו שני עותקים כדי להשוות את פרטיהם ולבדוק מדוע זוהו יחד.");
+      button(
+          "בחירת שני עותקים להשוואה",
+          () -> {
+            String[] names = new String[ids.size()];
+            for (int i = 0; i < ids.size(); i++)
+              names[i] =
+                  (i + 1) + " · " + location(l.one("SELECT k FROM files WHERE id=" + ids.get(i)));
+            choose(
+                "עותק ראשון",
+                names,
+                i ->
+                    choose(
+                        "עותק שני",
+                        names,
+                        j -> {
+                          if (i == j) {
+                            toast("בחרו שני עותקים שונים");
+                            return;
+                          }
+                          go(() -> compare(Arrays.asList(ids.get(i), ids.get(j))));
+                        }));
+          });
+      return;
+    }
     if (ids.size() == 2)
       button(
           "הסרת החלטה ידנית",
@@ -1464,6 +1508,7 @@ public final class Clean extends Activity {
                   () -> {
                     String a = identity(ids.get(0)), b = identity(ids.get(1));
                     l.sql("DELETE FROM decisions WHERE a=min(?,?) AND b=max(?,?)", a, b, a, b);
+                    rebuild(r);
                     refresh();
                   }));
     note(
@@ -1533,7 +1578,13 @@ public final class Clean extends Activity {
             label("SHA-256 מלא זהה", 17, MINT);
           if (!s(x, "audio").isEmpty() && s(x, "audio").equals(s(y, "audio")))
             label("חתימת תוכן זהה", 17, MINT);
-          if (ids.size() > 2) button("החלטה לזוג זה", () -> go(() -> compare(Arrays.asList(a, b))));
+          String extended =
+              l.one(
+                  "SELECT group_concat(kind||' · '||reason,char(10)) FROM evidence WHERE a="
+                      + Math.min(a, b)
+                      + " AND b="
+                      + Math.max(a, b));
+          if (!extended.isEmpty()) technical("הבדיקה המורחבת", extended);
           Uri left = Uri.parse(s(x, "uri")), right = Uri.parse(s(y, "uri"));
           button(
               "בדיקת זהות הקבצים ודמיון הצליל",
