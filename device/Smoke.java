@@ -510,7 +510,7 @@ public class Smoke extends Instrumentation {
       });
       capture(a, "scan-more");
       runOnMainSync(() -> {
-        require(clickText(a.page, "שיטות זיהוי והגדרות סריקה"), "advanced mechanism action");
+        require(clickText(a.page, "הגדרות זיהוי מתקדמות"), "advanced mechanism action");
       });
       capture(a, "scan-options");
       runOnMainSync(() -> {
