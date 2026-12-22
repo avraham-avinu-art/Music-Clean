@@ -754,47 +754,29 @@ final class Library {
     sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
   }
 
-  /**
-   * Exact-file mode only: a positive byte length with no peer in the same scope
-   * cannot produce a full-file duplicate. Unknown sizes are never discarded.
-   * Other modes still inspect every file because audio and recording matches
-   * may differ in container size.
-   */
-  Set<Long> exactFileCandidates() throws Exception {
-    Set<Long> candidates = new HashSet<>();
-    try (Cursor c = query(
-        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 OR EXISTS "
-            + "(SELECT 1 FROM files other WHERE other.r=f.r AND other.id<>f.id "
-            + "AND other.scope=f.scope AND other.bytes=f.bytes))",
-        "" + run)) {
-      while (c.moveToNext()) {
-        check();
-        candidates.add(c.getLong(0));
-      }
-    }
-    return candidates;
-  }
-
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
     ExecutorService pool = Executors.newFixedThreadPool(threads);
     CompletionService<Void> results = new ExecutorCompletionService<>(pool);
+    // Limit simultaneous reads per storage volume, rather than forcing every
+    // provider through the same global concurrency. A volume's provider may
+    // serialize reads internally; one active reader avoids competing seeks.
+    ConcurrentHashMap<String, Semaphore> volumeGates = new ConcurrentHashMap<>();
     int pending = 0;
-    // Only exact-file mode can safely exclude unique, known-size files.
-    Set<Long> eligible = mode == 4 ? exactFileCandidates() : null;
-    try (Cursor rows = query("SELECT id FROM files WHERE r=" + run + " ORDER BY id")) {
+    try (Cursor rows = query("SELECT id,volume FROM files WHERE r=" + run + " ORDER BY id")) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
-        if (eligible != null && !eligible.contains(id)) {
-          progress = "סינון מוקדם · " + finished.incrementAndGet() + " / " + total;
-          continue;
-        }
+        String volume = rows.getString(1);
+        Semaphore gate = volumeGates.computeIfAbsent(
+            volume == null ? "" : volume, key -> new Semaphore(1));
         results.submit(
             () -> {
               check();
+              // Acquire without blocking cancellation indefinitely.
+              while (!gate.tryAcquire(200, TimeUnit.MILLISECONDS)) check();
               try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
                 if (!c.moveToFirst()) throw new IOException("אין רשומה");
                 try {
@@ -808,6 +790,9 @@ final class Library {
                       "לא ניתן לקרוא את הקובץ. בדקו את החיבור וההרשאה.",
                       id);
                 }
+              }
+              finally {
+                gate.release();
               }
               progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
               return null;
