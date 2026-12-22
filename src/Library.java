@@ -57,6 +57,7 @@ final class Library {
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
+    sql("CREATE INDEX IF NOT EXISTS identity_run ON files(r,k,full,removed)");
     sql("CREATE INDEX IF NOT EXISTS addresses ON files(r,uri)");
     sql("CREATE INDEX IF NOT EXISTS listing ON files(r,name)");
     sql(
@@ -599,7 +600,7 @@ final class Library {
 
   void identify() throws Exception {
     if (mode == 4 || mode == 2 || mode == 3) {
-      progress = "חיפוש קבצים עם חתימות תוכן זהות";
+      progress = "מחפשים קבצים ותוכן MP3 זהים";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
       contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
     }
@@ -650,10 +651,11 @@ final class Library {
         }
         if (mode == 2 || mode == 3) Unified.expand(this, store, settings, scope);
         if (catalog) {
-          progress = "קיבוץ הקטלוג · " + ids.length;
+          progress = "קיבוץ שירים לפי כללי הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
           try {
             int[] done = {0};
+            List<Object[]> batch = new ArrayList<>(128);
             plan.compile(
                 i -> {
                   if (stop) throw new CancellationException();
@@ -663,13 +665,12 @@ final class Library {
                   }
                 },
                 (i, smart, exact) -> {
-                  progress = "קיבוץ הקטלוג · " + (++done[0]) + " / " + ids.length;
-                  group(
-                      "קטלוג",
-                      scope + "#" + smart,
-                      ids[i],
-                      "RecordingGroups.compile · smart " + smart + " · exact " + exact);
+                  progress = "קיבוץ שירים לפי כללי הקטלוג · " + (++done[0]) + " / " + ids.length;
+                  batch.add(new Object[]{run, "קטלוג", scope+"#"+smart,ids[i],
+                      "RecordingGroups.compile · smart " + smart + " · exact " + exact});
+                  if(batch.size()==128) flushCatalog(batch);
                 });
+            flushCatalog(batch);
             event("ביצועי קטלוג", "קבצים " + ids.length + " · רכיב מרבי " + plan.largest);
           } finally {
             PageRead.end();
@@ -684,6 +685,16 @@ final class Library {
             + ")",
         run,
         run);
+  }
+
+  void flushCatalog(List<Object[]> batch) {
+    if (batch.isEmpty()) return;
+    db.beginTransactionNonExclusive();
+    try {
+      for (Object[] args : batch) sql("INSERT OR IGNORE INTO groupset VALUES(?,?,?,?,?)",args);
+      db.setTransactionSuccessful();
+    } finally { db.endTransaction(); }
+    batch.clear();
   }
 
   static boolean sameBytes(ContentResolver resolver, Uri a, Uri b) throws Exception {
@@ -909,3 +920,4 @@ final class Library {
         });
   }
 }
+

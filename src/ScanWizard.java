@@ -37,8 +37,9 @@ final class ScanWizard {
     a.screen(editing ? "מיקומי הספרייה" : "היכן לסרוק?");
     a.note(editing
         ? "המיקומים האלה יישמרו לצורך הצגת המוזיקה בספרייה בלבד."
-        : "בחרו את הקבצים שייבדקו בסריקה זו. סריקה חדשה תמיד מתחילה ללא בחירות קודמות.");
-    a.actionRow("כל המוזיקה במכשיר", "כולל כוננים ש-Android מזהה כספריית מדיה", () -> a.allVolumes(this));
+        : "בחרו איפה לחפש כפילויות. הבחירה חלה רק על הסריקה הזו.");
+    a.h(editing ? "הוספת מוזיקה לספרייה" : "1. מיקומים לסריקה");
+    a.actionRow("כל המוזיקה הזמינה במכשיר", "כולל מוזיקה בכרטיסי זיכרון וכוננים שמופיעה במערכת", () -> a.allVolumes(this));
     if (!editing) {
       if (l.count("permanent WHERE role<>2") > 0)
         a.actionRow("כל המיקומים בספרייה שלי", "החלפת הבחירה הנוכחית", () -> {
@@ -48,7 +49,7 @@ final class ScanWizard {
         });
     }
     a.actionRow("בחירת תיקיות", "אפשר להוסיף כמה תיקיות, גם מכרטיס זיכרון או USB", () -> a.pick(1));
-    a.compactActions("בחירת כונן", a::volumes, "בחירת קבצים", () -> a.pick(2));
+    a.compactActions("כונן מסוים", a::volumes, "קבצים מסוימים", () -> a.pick(2));
     if (!scope.entries.isEmpty()) {
       long n = scope.entries.values().stream().filter(p -> p.role != 2).count();
       a.h("המיקומים שייסרקו · " + n);
@@ -83,7 +84,7 @@ final class ScanWizard {
         });
         line.addView(remove, a.dp(48), a.dp(48));
         a.add(line);
-        Library.worker.execute(
+        Browser.io.execute(
             () -> {
               String access;
               try {
@@ -127,15 +128,15 @@ final class ScanWizard {
               a.ui.post(() -> b.setText(caption));
             });
       }
-      if (n > 0) a.primary(editing ? "שמירה ורענון הספרייה" : "התחל סריקה", this::start);
+      if (n > 0 && editing) a.primary("שמירה ורענון הספרייה", this::start);
       a.button(
-          "ניקוי כל הבחירות",
+          "הסרת כל המיקומים שנבחרו",
           () -> {
             wholeDevice = false;
             scope.entries.clear();
             a.refresh();
           });
-    } else a.note("עדיין לא בחרת מיקומים");
+    } else a.note("לא נבחרו מיקומים עדיין");
     if (editing) {
       if (scope.entries.isEmpty())
         a.button(
@@ -151,7 +152,11 @@ final class ScanWizard {
                     }));
       return;
     }
-    a.actionRow("אפשרויות נוספות", "מיקומים שמורים, סינון והגדרות מתקדמות", () -> a.go(this::more));
+    a.h("2. שיטת הזיהוי");
+    a.actionRow(a.modes[scope.mode], scope.mode == 2 ? "בדיקה לפי תוכן הקבצים ופרטי השירים" : a.modeHelp[scope.mode], () -> a.go(this::options));
+    if (scope.entries.values().stream().anyMatch(p -> p.role != 2))
+      a.primary("התחלת סריקה", this::start);
+    a.actionRow("אפשרויות נוספות", "מיקומים שמורים והגדרות מיוחדות", () -> a.go(this::more));
   }
 
   void more() {
@@ -182,7 +187,7 @@ final class ScanWizard {
     if (l.count("sets") > 0) a.button("טעינת מיקומים שמורים", this::saved);
     if (l.count("known") > 0) a.button("הוספה ממיקומים קודמים", this::recent);
     a.button(
-        scope.mode == 2 ? "סריקה חכמה · אפשרויות נוספות" : "אפשרויות סריקה מותאמות",
+        "שיטות זיהוי והגדרות סריקה",
         () -> a.go(this::options));
   }
 
@@ -260,45 +265,72 @@ final class ScanWizard {
         });
   }
 
+  void choice(String title, String description, boolean selected, Runnable choose) {
+    android.widget.LinearLayout line = a.row();
+    line.setPadding(a.dp(12),a.dp(12),a.dp(12),a.dp(12));
+    android.graphics.drawable.GradientDrawable bg = a.bg(selected ? 0xff24413e : 0xff17262c);
+    bg.setStroke(a.dp(1), selected ? Clean.MINT : 0xff25373d);
+    line.setBackground(bg);
+    TextView radio = a.text(selected ? "●" : "○", 22, selected ? Clean.MINT : Clean.SOFT, a.medium);
+    line.addView(radio, a.dp(30), -2);
+    LinearLayout copy = new LinearLayout(a);
+    copy.setOrientation(LinearLayout.VERTICAL);
+    TextView t = a.text(title, 17, Clean.INK, a.medium);
+    TextView d = a.text(description, 14, Clean.SOFT, a.regular);
+    for (TextView v : new TextView[] {t,d}) {
+      v.setGravity(android.view.Gravity.START);
+      v.setTextAlignment(android.view.View.TEXT_ALIGNMENT_VIEW_START);
+      copy.addView(v, -1, -2);
+    }
+    a.equal(line, copy);
+    line.setSelected(selected);
+    line.setFocusable(true);
+    line.setContentDescription(title + (selected ? ", נבחר" : "") + ". " + description);
+    line.setOnClickListener(v -> choose.run());
+    a.add(line);
+  }
+
   void options() {
     a.screen("אפשרויות סריקה");
-    a.button(
-        "סריקה חכמה",
-        () -> {
-          scope.mode = 2;
-          a.onBackPressed();
-        });
-    a.note("משווה את תוכן הקבצים ואת פרטי השירים. התאמות שדורשות האזנה יוצגו בנפרד.");
-    a.button(
-        "בדיקת תוכן בלבד",
-        () -> {
-          scope.mode = 4;
-          a.onBackPressed();
-        });
-    a.note("חיפוש קבצים זהים ושמע זהה בקובצי MP3 גם כשהתגיות שונות.");
-    a.button(
-        "השוואה · " + a.policies[scope.policy],
-        () ->
-            a.choose(
-                "אילו מיקומים להשוות?",
-                a.policies,
-                i -> {
-                  scope.policy = i;
-                  a.refresh();
-                }));
-    a.button(
-        "בחירת מנגנון מתקדם · " + a.modes[scope.mode],
-        () ->
-            a.choose(
-                "מנגנון זיהוי",
-                a.modes,
-                i -> {
-                  scope.mode = i;
-                  a.refresh();
-                }));
-    a.option("קריאה מחדש של כל הקבצים", scope.strict)
+    a.h("איך לזהות כפילויות?");
+    for (int m : new int[] {2,4}) {
+      final int i = m;
+      choice(a.modes[i], i == 2 ? "בדיקה רחבה לפי שמות, פרטי שירים ותוכן. מתאימה לרוב המשתמשים."
+          : "רק קבצים זהים או MP3 עם תוכן זהה. לא מחפשת שירים דומים.", scope.mode == i,
+          () -> { scope.mode = i; a.refresh(); });
+    }
+    a.actionRow("שיטות מתוך Music Schmil", scope.mode == 0 || scope.mode == 1 || scope.mode == 3 ? a.modes[scope.mode] : "לבחירת מנגנון מקורי או להשוואת תוצאות", () -> a.go(this::methods));
+    a.h("בין אילו קבצים לחפש?");
+    a.actionRow(a.policies[scope.policy], policyHelp(scope.policy), () -> a.choose("טווח ההשוואה",
+        new String[] {
+          a.policies[0] + "\n" + policyHelp(0),
+          a.policies[1] + "\n" + policyHelp(1),
+          a.policies[2] + "\n" + policyHelp(2),
+          a.policies[3] + "\n" + policyHelp(3)
+        }, i -> { scope.policy = i; a.refresh(); }));
+    a.option("בדיקה מחדש גם של קבצים שלא השתנו", scope.strict)
         .setOnCheckedChangeListener((v, on) -> scope.strict = on);
-    a.primary("חזרה למיקומים", a::onBackPressed);
+    a.note("סימון אפשרות זו יאריך את הסריקה. ללא סימון, המידע על קבצים שלא השתנו עשוי להיקרא מבדיקה קודמת.");
+    a.primary("סיום וחזרה לבחירת המיקומים", a::onBackPressed);
+  }
+
+  String policyHelp(int i) {
+    return new String[] {
+      "שיר בתיקייה אחת יכול להימצא כפול לשיר בתיקייה אחרת, גם בכונן אחר.",
+      "קבצים בתיקיות שונות לא יושוו זה לזה, גם אם בחרתם את שתיהן.",
+      "אפשר להשוות תיקיות באותו אמצעי אחסון, אך לא בין כוננים שונים.",
+      "השוו קבצים רגילים לעותקים מוגנים ממחיקה. יש לסמן לפחות מיקום אחד מכל סוג."
+    }[i];
+  }
+
+  void methods() {
+    a.screen("שיטות זיהוי");
+    a.note("שיטות אלה מאפשרות לבדוק את מנגנוני Music Schmil על הקבצים שבחרתם. אין צורך לבחור כאן בסריקה רגילה.");
+    for (int m : new int[] {0,1,2,3,4}) {
+      final int i=m;
+      choice(a.modes[i], a.modeHelp[i], scope.mode==i, () -> {scope.mode=i; a.refresh();});
+    }
+    a.primary("שמירת הבחירה", a::onBackPressed);
   }
 
   void start() throws Exception {
@@ -316,7 +348,7 @@ final class ScanWizard {
     }
     String config = scope.snapshot();
     a.confirm(editing ? "רענון הספרייה" : "התחלת סריקה",
-        Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "רק המיקומים האלה ייסרקו. לא יימחקו קבצים."),
+        Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "שיטת הזיהוי: " + a.modes[scope.mode] + "\nטווח השוואה: " + a.policies[scope.policy] + "\nלא יימחקו קבצים."),
         () -> {
           if (Library.busy) { a.toast("יש להמתין לסיום הפעולה"); return; }
           if (editing) scope.saveLibrary(l);

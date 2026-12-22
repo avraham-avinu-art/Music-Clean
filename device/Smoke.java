@@ -510,9 +510,15 @@ public class Smoke extends Instrumentation {
       });
       capture(a, "scan-more");
       runOnMainSync(() -> {
-        require(clickText(a.page, "סריקה חכמה · אפשרויות נוספות"), "advanced mechanism action");
+        require(clickText(a.page, "שיטות זיהוי והגדרות סריקה"), "advanced mechanism action");
       });
       capture(a, "scan-options");
+      runOnMainSync(() -> {
+        require(a.wizard.scope.mode == 2, "default comprehensive");
+        a.go(a.wizard::methods);
+      });
+      capture(a, "methods");
+      runOnMainSync(() -> a.onBackPressed());
       runOnMainSync(() -> {
         a.onBackPressed();
         a.onBackPressed();
@@ -630,6 +636,9 @@ public class Smoke extends Instrumentation {
             a.deck.start(ids, 0, false);
           });
       capture(a, "player");
+      runOnMainSync(() -> a.go(() -> a.deck.show(ids, false)));
+      capture(a, "regular-player");
+      runOnMainSync(() -> a.onBackPressed());
       for (int i = 0; i < 60 && !a.deck.ready; i++) {
         SystemClock.sleep(100);
         waitForIdleSync();
