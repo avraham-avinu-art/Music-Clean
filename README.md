@@ -22,3 +22,7 @@ bash scripts/device.sh
 להשוואה ישירה הגדירו UPSTREAM לנתיב עותק נקי של Music-Updater בקומיט שבמסמך המיפוי והפעילו scripts/test.sh. לבנייה רגילה כל קוד הזיהוי והנתונים הנדרשים לבדיקות המקומיות כלולים כאן. אין תלות בהתקנת היישום המקורי.
 
 [מיפוי](docs/map.md) · [ארכיטקטורה](docs/architecture.md) · [רשימת מקור](docs/import.sha256) · [בדיקות ומגבלות](docs/status.md)
+
+[מצב תנאי הקבלה](docs/acceptance.md) · [מדידות SQLite](docs/sqlite.md) · [דוגמאות זיהוי](docs/probe.txt)
+
+לניסוי העדיפו את התוצר Music-Clean-emulator-tested מריצה שהצליחה. הוא נוצר באותה משימה שהתקינה את החבילה באמולטור. התוצר Music-Clean-preview נבנה בנפרד לבדיקת הידור מהירה.
