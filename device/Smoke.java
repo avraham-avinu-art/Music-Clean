@@ -19,6 +19,45 @@ public class Smoke extends Instrumentation {
     if (!ok) throw new AssertionError(why);
   }
 
+  private static volatile String stage = "הפעלת בדיקות";
+
+  private void checkpoint(String message) {
+    stage = message;
+    Bundle b = new Bundle();
+    b.putString("step", message);
+    sendStatus(1, b);
+  }
+
+  private Thread watchdog(Thread test) {
+    Thread diagnostic =
+        new Thread(
+            () -> {
+              try {
+                Thread.sleep(100000);
+              } catch (InterruptedException complete) {
+                return;
+              }
+              Bundle report = new Bundle();
+              StringBuilder traces = new StringBuilder(stage + " " + Library.progress);
+              for (var entry : Thread.getAllStackTraces().entrySet()) {
+                Thread t = entry.getKey();
+                if (t == test
+                    || t.getName().startsWith("pool-")
+                    || t == android.os.Looper.getMainLooper().getThread()) {
+                  traces.append("\n").append(t.getName()).append(" ").append(t.getState());
+                  for (StackTraceElement frame : entry.getValue())
+                    traces.append("\n").append(frame);
+                }
+              }
+              report.putString("timeout", traces.toString());
+              finish(Activity.RESULT_CANCELED, report);
+            },
+            "watchdog");
+    diagnostic.setDaemon(true);
+    diagnostic.start();
+    return diagnostic;
+  }
+
   void capture(Clean a, String name) throws Exception {
     waitForIdleSync();
     android.os.SystemClock.sleep(450);
@@ -121,13 +160,17 @@ public class Smoke extends Instrumentation {
     Context context = getTargetContext();
     List<Uri> generated = new ArrayList<>();
     int status = Activity.RESULT_CANCELED;
+    Thread monitor = watchdog(Thread.currentThread());
     try {
+      checkpoint("oracle");
       String oracle = org.musicclean.oracle.Reference.run(this);
+      checkpoint("integrated");
       String actual = Reference.run(this);
       require(oracle.equals(actual), "upstream Android trace diverged");
       report.putString(
           "parity", "9 + 9 device tests and exact trace equality, length " + actual.length());
       Library l = Library.get(context);
+      checkpoint("fixtures");
       long seed = System.currentTimeMillis();
       for (String sample : new String[] {"one", "one", "retag", "other", "broken"}) {
         ContentValues v = new ContentValues();
@@ -147,6 +190,7 @@ public class Smoke extends Instrumentation {
         l.resolver.update(u, v, null, null);
       }
       long id = System.currentTimeMillis();
+      checkpoint("scan");
       l.start(id, "{\"policy\":0,\"mode\":2,\"roots\":[[\"media:external_primary\",0,1]]}");
       while (Library.busy) Thread.sleep(100);
       String errors =
@@ -200,6 +244,7 @@ public class Smoke extends Instrumentation {
           l.query("SELECT id FROM files WHERE " + where + " ORDER BY name")) {
         while (files.moveToNext()) ids.add(files.getLong(0));
       }
+      checkpoint("descriptors");
       int direct = l.direct.get();
       require(direct >= 4, "direct file descriptors " + direct);
       for (int i = 0; i < 4; i++) {
@@ -223,12 +268,14 @@ public class Smoke extends Instrumentation {
           tmp.delete();
         }
       }
+      checkpoint("trials");
       String before = signatures(l, id);
       l.sql("INSERT OR REPLACE INTO experiments VALUES('strict',0,0)");
       l.sql("INSERT OR REPLACE INTO experiments VALUES('relaxed',3000,47)");
       Trials.run(l, id, "strict", null);
       Trials.run(l, id, "relaxed", "strict");
       require(signatures(l, id).equals(before), "trial mutated source");
+      checkpoint("replay");
       long again = System.currentTimeMillis();
       l.start(again, l.one("SELECT config FROM runs WHERE id=" + id));
       while (Library.busy) Thread.sleep(50);
@@ -250,12 +297,16 @@ public class Smoke extends Instrumentation {
               + report.getString("scan")
               + " "
               + l.one("SELECT group_concat(detail) FROM events WHERE r=" + again));
+      checkpoint("activity");
       Intent launch = new Intent(context, Clean.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       Clean a = (Clean) startActivitySync(launch);
+      checkpoint("home");
       capture(a, "home");
       runOnMainSync(() -> a.go(a::locations));
+      checkpoint("locations");
       capture(a, "scan");
       runOnMainSync(() -> a.go(a::groupsPage));
+      checkpoint("groups");
       capture(a, "results");
       waitForIdleSync();
       runOnMainSync(
@@ -307,6 +358,7 @@ public class Smoke extends Instrumentation {
             a.settings();
             a.home();
           });
+      checkpoint("export");
       for (boolean json : new boolean[] {true, false}) {
         File result = File.createTempFile("report", json ? ".json" : ".csv", context.getCacheDir());
         try {
@@ -329,6 +381,7 @@ public class Smoke extends Instrumentation {
         }
       }
       report.putString("export", "CSV and JSON parsed on device");
+      checkpoint("strict");
       long strict = System.currentTimeMillis();
       l.start(
           strict,
@@ -346,6 +399,7 @@ public class Smoke extends Instrumentation {
       report.putString(
           "strict",
           l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + strict));
+      checkpoint("delete");
       removalChecks(l, id, ids, generated, report);
       report.putString("result", "MUSIC_CLEAN_PASS");
       status = Activity.RESULT_OK;
@@ -357,6 +411,7 @@ public class Smoke extends Instrumentation {
           context.getContentResolver().delete(u, null, null);
         } catch (Exception ignored) {
         }
+      monitor.interrupt();
       finish(status, report);
     }
   }
