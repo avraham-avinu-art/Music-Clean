@@ -937,6 +937,7 @@ final class Library {
                 rt.totalMemory() - rt.freeMemory(),
                 id);
           } catch (Exception | OutOfMemoryError e) {
+            if (discoveryBatch != 0) { discoveryBatch = 0; db.endTransaction(); }
             event("תקלה", e.toString());
             sql("UPDATE runs SET state=? WHERE id=?", stop ? "בוטלה" : "נכשלה", id);
           } finally {
