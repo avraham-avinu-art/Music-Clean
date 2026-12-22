@@ -140,6 +140,7 @@ final class Library {
   volatile String runningConfig;
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
+  final Set<String> ignoredKeys = new HashSet<>();
 
   void event(String type, String detail) {
     sql("INSERT INTO events VALUES(?,?,?)", run, type, detail);
@@ -173,7 +174,7 @@ final class Library {
     for (String x : protectedRoots)
       if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
         role = 1;
-    if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
+    if (ignoredKeys.contains(k)) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     sql(
@@ -835,6 +836,7 @@ final class Library {
             JSONObject o = new JSONObject(config);
             strict = o.optBoolean("strict", false);
             cached.set(0);
+            metadataElapsed.set(0);
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
@@ -843,6 +845,10 @@ final class Library {
             exclusions.clear();
             protectedRoots.clear();
             seen = 0;
+           ignoredKeys.clear();
+           try (Cursor ignored = query("SELECT k FROM ignored")) {
+             while (ignored.moveToNext()) ignoredKeys.add(ignored.getString(0));
+           }
             sql("INSERT INTO runs VALUES(?,?,?,?,0,0,0)", id, "פעילה", config, VERSION);
             if (mode == 5) sql("INSERT INTO refreshes VALUES(?)", run);
             try (Cursor protections = query("SELECT uri FROM protected")) {
@@ -883,6 +889,7 @@ final class Library {
             recordTime("גילוי", begin, seen);
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event("ביצועי קריאה", "זמן מצטבר לקריאת תגיות ואימות שמע (ms): " + metadataElapsed.get());
             event(
                 "אופן הקריאה",
                 "קריאה ישירה: "
