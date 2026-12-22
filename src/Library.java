@@ -1,8 +1,10 @@
 package com.musicupdater.app;
 
 import android.content.*;
+import android.content.res.AssetFileDescriptor;
 import android.database.*;
 import android.database.sqlite.*;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.*;
 import android.provider.*;
@@ -10,6 +12,7 @@ import androidx.documentfile.provider.DocumentFile;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.*;
 
 final class Library {
@@ -35,6 +38,10 @@ final class Library {
     prefs = c.getSharedPreferences("clean", 0);
     db = c.openOrCreateDatabase("library.db", 0, null);
     db.enableWriteAheadLogging();
+    Trials.schema(this);
+    sql("CREATE TABLE IF NOT EXISTS revisions(f INTEGER PRIMARY KEY,stamp TEXT)");
+    sql("CREATE INDEX IF NOT EXISTS rev_stamp ON revisions(stamp)");
+    sql("CREATE TABLE IF NOT EXISTS timing(r INTEGER,stage TEXT,elapsed INTEGER,total INTEGER)");
     sql("CREATE TABLE IF NOT EXISTS roots(uri TEXT PRIMARY KEY,role INTEGER,deep INTEGER)");
     sql("CREATE TABLE IF NOT EXISTS sets(name TEXT PRIMARY KEY,data TEXT)");
     sql(
@@ -56,6 +63,8 @@ final class Library {
             + " TEXT,PRIMARY KEY(r,engine,g,f))");
     sql("CREATE INDEX IF NOT EXISTS membership ON groupset(f,engine)");
     sql("CREATE TABLE IF NOT EXISTS events(r INTEGER,kind TEXT,detail TEXT)");
+    sql("CREATE INDEX IF NOT EXISTS events_scan ON events(r,kind)");
+    sql("CREATE INDEX IF NOT EXISTS version_cache ON files(full,bytes)");
     sql("CREATE TABLE IF NOT EXISTS decisions(a TEXT,b TEXT,value TEXT,PRIMARY KEY(a,b))");
     sql("CREATE TABLE IF NOT EXISTS ignored(k TEXT PRIMARY KEY)");
     sql("CREATE TABLE IF NOT EXISTS experiments(name TEXT PRIMARY KEY,delta INTEGER,norm INTEGER)");
@@ -202,43 +211,78 @@ final class Library {
 
   void tree(Uri root, int role, boolean deep) throws Exception {
     boolean folder = DocumentsContract.isTreeUri(root) && root.getPathSegments().size() == 2;
-    DocumentFile d =
-        folder ? DocumentFile.fromTreeUri(ctx, root) : DocumentFile.fromSingleUri(ctx, root);
-    if (d == null || !d.canRead()) throw new IOException("אין גישה");
-    Deque<DocumentFile> work = new ArrayDeque<>();
+    if (!folder) {
+      DocumentFile d = DocumentFile.fromSingleUri(ctx, root);
+      if (d == null || !d.canRead()) throw new IOException("אין הרשאה לקרוא את הקובץ");
+      String id = key(root), n = d.getName();
+      if (n != null && audio(n, d.getType()))
+        discover(
+            root,
+            n,
+            id.substring(0, Math.max(0, id.lastIndexOf('/'))),
+            root.getAuthority(),
+            role,
+            d.length(),
+            d.lastModified(),
+            0);
+      return;
+    }
+    Deque<String> stack = new ArrayDeque<>();
     Set<String> visited = new HashSet<>();
-    work.add(d);
-    while (!work.isEmpty()) {
+    stack.push(DocumentsContract.getTreeDocumentId(root));
+    while (!stack.isEmpty()) {
+      String dir = stack.pop();
+      if (!visited.add(dir)) continue;
       check();
-      DocumentFile f = work.removeFirst();
-      Uri uri = f.getUri();
-      String id = key(uri);
-      if (!visited.add(id) || exclusions.contains(id)) continue;
-      if (folder
-          && "com.android.externalstorage.documents".equals(root.getAuthority())
-          && !under(id, key(root))) continue;
-      if (f.isDirectory()) {
-        if (deep || f == d) Collections.addAll(work, f.listFiles());
-      } else {
-        String n = f.getName();
-        if (n == null || !audio(n, f.getType())) continue;
-        String vol = id.contains(":") ? id.substring(0, id.indexOf(':')) : uri.getAuthority();
-        String parent =
-            f.getParentFile() == null
-                ? id.substring(0, Math.max(0, id.lastIndexOf('/')))
-                : key(f.getParentFile().getUri());
-        discover(uri, n, parent, vol, role, f.length(), f.lastModified(), 0);
+      Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(root, dir);
+      String[] fields = {"document_id", "_display_name", "mime_type", "_size", "last_modified"};
+      try (Cursor rows = resolver.query(children, fields, null, null, null)) {
+        if (rows == null) throw new IOException("לא ניתן לקרוא את התיקייה");
+        while (rows.moveToNext()) {
+          check();
+          String child = rows.getString(0), name = rows.getString(1), mime = rows.getString(2);
+          if (child == null || name == null) continue;
+          Uri uri = DocumentsContract.buildDocumentUriUsingTree(root, child);
+          String id = key(uri);
+          if (exclusions.contains(id)) continue;
+          if ("com.android.externalstorage.documents".equals(root.getAuthority())
+              && (!under(id, key(root)) || id.contains("/../"))) continue;
+          if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+            if (deep) stack.push(child);
+          } else if (audio(name, mime))
+            discover(
+                uri,
+                name,
+                root.getAuthority() + "/" + dir,
+                root.getAuthority(),
+                role,
+                rows.getLong(3),
+                rows.getLong(4),
+                0);
+        }
+        if (rows.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING, false))
+          throw new IOException("הספק עדיין טוען קבצים. יש לסרוק שוב");
       }
     }
   }
 
   void media(String volume) throws Exception {
     Uri base = MediaStore.Audio.Media.getContentUri(volume);
+    String version = null;
+    try {
+      version = MediaStore.getVersion(ctx, volume);
+    } catch (Exception ignored) {
+    }
     try (Cursor c =
         resolver.query(
             base,
             new String[] {
-              "_id", "_display_name", "relative_path", "_size", "date_modified", "date_added"
+              "_id",
+              "_display_name",
+              "relative_path",
+              "_size",
+              "date_modified",
+              "generation_modified"
             },
             null,
             null,
@@ -255,13 +299,71 @@ final class Library {
             c.getLong(3),
             c.getLong(4) * 1000,
             0);
+        if (version != null && c.getLong(5) > 0)
+          sql(
+              "INSERT OR REPLACE INTO revisions SELECT id,? FROM files WHERE r=? AND uri=?",
+              volume + "|" + version + "|" + c.getLong(0) + "|" + c.getLong(5),
+              run,
+              u.toString());
       }
     }
   }
 
+  final AtomicInteger cached = new AtomicInteger(),
+      direct = new AtomicInteger(),
+      staged = new AtomicInteger();
+  boolean strict;
+
+  boolean reuse(Cursor c) {
+    if (strict || !s(c, "uri").startsWith("content://media/")) return false;
+    String q =
+        "SELECT a.* FROM revisions prev JOIN revisions now ON now.stamp=prev.stamp JOIN files a ON"
+            + " a.id=prev.f JOIN runs z ON z.id=a.r WHERE now.f=? AND a.id<>now.f AND a.k=? AND"
+            + " a.uri=? AND a.bytes=? AND a.modified=? AND a.removed=0 AND a.issue='' AND"
+            + " length(a.full)=64 AND z.version=? ORDER BY a.id DESC LIMIT 1";
+    try (Cursor old =
+        query(q, s(c, "id"), s(c, "k"), s(c, "uri"), s(c, "bytes"), s(c, "modified"), VERSION)) {
+      if (!old.moveToFirst()) return false;
+      sql(
+          "UPDATE files SET"
+              + " title=?,artist=?,album=?,duration=?,bitrate=?,full=?,audio=?,md5=?,tags=?,search=?,issue=''"
+              + " WHERE id=?",
+          s(old, "title"),
+          s(old, "artist"),
+          s(old, "album"),
+          num(old, "duration"),
+          num(old, "bitrate"),
+          s(old, "full"),
+          s(old, "audio"),
+          s(old, "md5"),
+          s(old, "tags"),
+          s(old, "search"),
+          num(c, "id"));
+      cached.incrementAndGet();
+      return true;
+    }
+  }
+
   void inspect(Cursor c) throws Exception {
+    if (reuse(c)) return;
     Uri u = Uri.parse(s(c, "uri"));
-    long id = num(c, "id");
+    try (AssetFileDescriptor afd = resolver.openAssetFileDescriptor(u, "r")) {
+      if (afd != null
+          && afd.getStartOffset() == 0
+          && afd.getParcelFileDescriptor().getStatSize() > 0
+          && (afd.getDeclaredLength() < 0
+              || afd.getDeclaredLength() == afd.getParcelFileDescriptor().getStatSize())) {
+        try (FileInputStream in = afd.createInputStream()) {
+          analyze(c, in);
+          direct.incrementAndGet();
+          return;
+        } catch (InterruptedException e) {
+          throw e;
+        } catch (IOException | IllegalArgumentException unsupported) {
+          /* Seekless or unsupported provider: stage one local copy. */
+        }
+      }
+    }
     File tmp = File.createTempFile("scan", ".audio", ctx.getCacheDir());
     try {
       try (InputStream in = resolver.openInputStream(u);
@@ -272,93 +374,117 @@ final class Library {
           out.write(buf, 0, n);
         }
       }
-      if (num(c, "bytes") > 0 && tmp.length() != num(c, "bytes"))
-        throw new IOException("הגודל השתנה");
-      AudioHasher.Hashes h;
-      String issue = "";
-      try {
-        h = AudioHasher.hash(tmp, () -> stop);
-      } catch (InterruptedException e) {
-        throw e;
-      } catch (Exception e) {
-        try (InputStream in = new FileInputStream(tmp)) {
-          h = AudioHasher.hashStream(in, () -> stop);
-        }
-        issue = "חתימת שמע אינה זמינה · " + e.getMessage();
+      try (FileInputStream in = new FileInputStream(tmp)) {
+        analyze(c, in);
       }
-      String cache =
-          one(
-              "SELECT tags FROM files JOIN runs ON runs.id=r WHERE k=? AND full=? AND version=? AND"
-                  + " issue='' ORDER BY files.id DESC LIMIT 1",
-              s(c, "k"),
-              h.fullSha256,
-              VERSION);
-      AudioMetadata.Value t;
-      long rate = 0;
-      if (cache.isEmpty()) {
-        try {
-          AudioContent.validate(tmp);
-        } catch (Exception e) {
-          issue += " · שמע לא אומת " + e.getMessage();
-        }
-        t = AudioMetadata.read(tmp, () -> stop);
-        android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
-        try {
-          m.setDataSource(tmp.getPath());
-          rate = Long.parseLong(m.extractMetadata(20));
-        } catch (Exception ignored) {
-        } finally {
-          m.release();
-        }
-      } else {
-        t = AudioMetadata.fromJson(cache);
-        rate = new JSONObject(cache).optLong("rate");
-      }
-      if (DocumentsContract.isDocumentUri(ctx, u)) {
-        DocumentFile now = DocumentFile.fromSingleUri(ctx, u);
-        if (now == null
-            || !now.canRead()
-            || (num(c, "modified") > 0 && now.lastModified() != num(c, "modified"))
-            || (now.length() > 0 && now.length() != h.size))
-          throw new IOException("הקובץ השתנה בזמן הסריקה");
-      }
-      String text =
-          s(c, "name")
-              + " "
-              + t.title
-              + " "
-              + t.artist
-              + " "
-              + t.album
-              + " "
-              + s(c, "folder")
-              + " "
-              + s(c, "volume");
-      sql(
-          "UPDATE files SET"
-              + " title=?,artist=?,album=?,duration=?,bitrate=?,bytes=?,full=?,audio=?,md5=?,tags=?,search=?,issue=?"
-              + " WHERE id=?",
-          t.title,
-          t.artist,
-          t.album,
-          t.durationMs,
-          rate,
-          h.size,
-          h.fullSha256,
-          h.audioSha256,
-          h.md5,
-          t.toJson().put("rate", rate).toString(),
-          text
-              + " "
-              + MusicIdentity.normalize(text)
-              + " "
-              + MusicIdentity.candidateArtistKeys(
-                  MusicIdentity.profile(t.title, t.artist, t.album, s(c, "name"))),
-          issue,
-          id);
+      staged.incrementAndGet();
     } finally {
       tmp.delete();
     }
+  }
+
+  void analyze(Cursor c, FileInputStream in) throws Exception {
+    Uri u = Uri.parse(s(c, "uri"));
+    long id = num(c, "id");
+    if (num(c, "bytes") > 0 && in.getChannel().size() != num(c, "bytes"))
+      throw new IOException("גודל הקובץ השתנה");
+    AudioHasher.Hashes h;
+    String issue = "";
+    try {
+      h = AudioHasher.hash(in.getChannel(), () -> stop);
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (DownloadFailurePolicy.TechnicalException invalid) {
+      in.getChannel().position(0);
+      h = AudioHasher.hashStream(in, () -> stop);
+      issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
+    }
+    String cache =
+        strict
+            ? ""
+            : one(
+                "SELECT tags FROM files JOIN runs ON runs.id=r WHERE full=? AND bytes=? AND"
+                    + " version=? AND issue='' LIMIT 1",
+                h.fullSha256,
+                "" + h.size,
+                VERSION);
+    AudioMetadata.Value t;
+    long rate = 0;
+    if (cache.isEmpty()) {
+      try {
+        in.getChannel().position(0);
+        DescriptorContent.validate(in.getFD());
+      } catch (Exception e) {
+        issue += " לא ניתן לאמת את רצועת השמע.";
+      }
+      MediaMetadataRetriever m = new MediaMetadataRetriever();
+      try {
+        in.getChannel().position(0);
+        m.setDataSource(in.getFD());
+        t = DescriptorTags.extract(m, () -> stop);
+        try {
+          rate = Long.parseLong(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+        } catch (NumberFormatException unknown) {
+        }
+      } catch (InterruptedException e) {
+        throw e;
+      } catch (Exception e) {
+        t = AudioMetadata.empty();
+        issue += " אין גישה לתגיות.";
+      } finally {
+        try {
+          m.release();
+        } catch (Exception ignored) {
+        }
+      }
+    } else {
+      t = AudioMetadata.fromJson(cache);
+      rate = new JSONObject(cache).optLong("rate");
+    }
+    if (DocumentsContract.isDocumentUri(ctx, u)) {
+      try (Cursor now =
+          resolver.query(u, new String[] {"_size", "last_modified"}, null, null, null)) {
+        if (now == null
+            || !now.moveToFirst()
+            || (num(c, "modified") > 0 && now.getLong(1) != num(c, "modified"))
+            || (now.getLong(0) > 0 && now.getLong(0) != h.size))
+          throw new IOException("הקובץ השתנה בזמן הקריאה");
+      }
+    }
+    String text =
+        s(c, "name")
+            + " "
+            + t.title
+            + " "
+            + t.artist
+            + " "
+            + t.album
+            + " "
+            + s(c, "folder")
+            + " "
+            + s(c, "volume");
+    sql(
+        "UPDATE files SET"
+            + " title=?,artist=?,album=?,duration=?,bitrate=?,bytes=?,full=?,audio=?,md5=?,tags=?,search=?,issue=?"
+            + " WHERE id=?",
+        t.title,
+        t.artist,
+        t.album,
+        t.durationMs,
+        rate,
+        h.size,
+        h.fullSha256,
+        h.audioSha256,
+        h.md5,
+        t.toJson().put("rate", rate).toString(),
+        text
+            + " "
+            + MusicIdentity.normalize(text)
+            + " "
+            + MusicIdentity.candidateArtistKeys(
+                MusicIdentity.profile(t.title, t.artist, t.album, s(c, "name"))),
+        issue,
+        id);
   }
 
   static Song song(Cursor c) {
@@ -439,23 +565,25 @@ final class Library {
                 new Storage(MediaDocument.forStorage(ctx), store, settings),
                 settings,
                 () -> stop);
-        List<Song> input = new ArrayList<>();
-        Map<String, Long> ids = new HashMap<>();
+        boolean catalog = mode != 0 && mode != 4;
+        Partitions plan;
+        long[] ids;
         try (Cursor c =
             query(
                 "SELECT * FROM files WHERE r="
                     + run
                     + " AND scope=? AND full<>'' ORDER BY role DESC,id",
                 scope)) {
+          plan = new Partitions(catalog ? c.getCount() : 0);
+          ids = new long[catalog ? c.getCount() : 0];
           while (c.moveToNext()) {
             check();
             progress = "זיהוי · " + (c.getPosition() + 1) + " / " + c.getCount();
             long id = num(c, "id");
             if (mode != 1 && mode != 4) device(c, store, detector);
             if (mode != 0 && mode != 4) {
-              Song x = song(c);
-              input.add(x);
-              ids.put(x.id, id);
+              plan.add(song(c));
+              ids[c.getPosition()] = id;
             }
             if (mode == 4 || mode == 2 || mode == 3) {
               group("קובץ", scope + "#" + s(c, "full"), id, "SHA-256 מלא · אימות בתים נדרש");
@@ -464,18 +592,28 @@ final class Library {
             }
           }
         }
-        if (!input.isEmpty()) {
-          progress = "קיבוץ הקטלוג · " + input.size();
+        if (catalog) {
+          progress = "קיבוץ הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
           try {
-            for (var m : BuildDuplicateIndex.compile(input)) {
-              check();
-              group(
-                  "קטלוג",
-                  scope + "#" + m.smart,
-                  ids.get(m.song.id),
-                  "RecordingGroups.compile · smart " + m.smart + " · exact " + m.exact);
-            }
+            int[] done = {0};
+            plan.compile(
+                i -> {
+                  if (stop) throw new CancellationException();
+                  try (Cursor row = query("SELECT * FROM files WHERE id=" + ids[i])) {
+                    if (!row.moveToFirst()) throw new IllegalStateException("קלט חסר");
+                    return song(row);
+                  }
+                },
+                (i, smart, exact) -> {
+                  progress = "קיבוץ הקטלוג · " + (++done[0]) + " / " + ids.length;
+                  group(
+                      "קטלוג",
+                      scope + "#" + smart,
+                      ids[i],
+                      "RecordingGroups.compile · smart " + smart + " · exact " + exact);
+                });
+            event("ביצועי קטלוג", "קבצים " + ids.length + " · רכיב מרבי " + plan.largest);
           } finally {
             PageRead.end();
           }
@@ -549,6 +687,53 @@ final class Library {
     }
   }
 
+  void recordTime(String stage, long start, int n) {
+    sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
+  }
+
+  void readFiles() throws Exception {
+    int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+    AtomicInteger finished = new AtomicInteger();
+    ExecutorService pool = Executors.newFixedThreadPool(threads);
+    List<Future<?>> futures = new ArrayList<>();
+    try (Cursor rows = query("SELECT id FROM files WHERE r=" + run + " ORDER BY id")) {
+      int total = rows.getCount();
+      while (rows.moveToNext()) {
+        check();
+        long id = rows.getLong(0);
+        futures.add(
+            pool.submit(
+                () -> {
+                  check();
+                  try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
+                    if (!c.moveToFirst()) throw new IOException("אין רשומה");
+                    try {
+                      inspect(c);
+                    } catch (InterruptedException e) {
+                      throw e;
+                    } catch (Exception e) {
+                      event("תקלה", s(c, "uri") + " " + e);
+                      sql(
+                          "UPDATE files SET issue=? WHERE id=?",
+                          "לא ניתן לקרוא את הקובץ. בדקו את החיבור וההרשאה.",
+                          id);
+                    }
+                  }
+                  progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
+                  return null;
+                }));
+        if (futures.size() >= threads * 3) {
+          for (Future<?> f : futures) f.get();
+          futures.clear();
+        }
+      }
+      for (Future<?> f : futures) f.get();
+    } finally {
+      pool.shutdownNow();
+      while (!pool.awaitTermination(1, TimeUnit.SECONDS)) progress = "ממתינים לסיום הקריאה מהכונן";
+    }
+  }
+
   void start(long id, String config) {
     if (busy) return;
     busy = true;
@@ -564,6 +749,10 @@ final class Library {
           try {
             lock.acquire(3600000);
             JSONObject o = new JSONObject(config);
+            strict = o.optBoolean("strict", false);
+            cached.set(0);
+            staged.set(0);
+            direct.set(0);
             policy = o.getInt("policy");
             mode = o.getInt("mode");
             JSONArray roots = o.getJSONArray("roots");
@@ -589,23 +778,24 @@ final class Library {
                 event("תקלה", root + " " + e);
               }
             }
-            try (Cursor c = query("SELECT * FROM files WHERE r=" + run)) {
-              while (c.moveToNext()) {
-                check();
-                progress = "קריאת שמע · " + (c.getPosition() + 1) + " / " + c.getCount();
-                try {
-                  inspect(c);
-                } catch (InterruptedException e) {
-                  throw e;
-                } catch (Exception e) {
-                  event("תקלה", s(c, "uri") + " " + e);
-                  sql("UPDATE files SET issue=? WHERE id=?", e.toString(), num(c, "id"));
-                }
-              }
-            }
+            long discovery = SystemClock.elapsedRealtime();
+            recordTime("גילוי", begin, seen);
+            readFiles();
+            recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event(
+                "אופן הקריאה",
+                "קריאה ישירה: "
+                    + direct
+                    + " · נדרש עותק זמני: "
+                    + staged
+                    + " · ללא שינוי: "
+                    + cached);
             long t = SystemClock.elapsedRealtime();
             identify();
+            recordTime("זיהוי", t, seen);
+            long verifyStart = SystemClock.elapsedRealtime();
             verifyBinary();
+            recordTime("אימות בתים", verifyStart, seen);
             check();
             Runtime rt = Runtime.getRuntime();
             sql(

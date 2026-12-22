@@ -1,0 +1,161 @@
+package com.musicupdater.app;
+
+import static com.musicupdater.app.Library.*;
+
+import android.database.Cursor;
+import java.util.*;
+import org.json.*;
+
+/** Independent experimental decisions over the immutable scan. No writes to source membership. */
+final class Trials {
+  static final String[] options = {
+    "אחידות בכתיבת שם השיר והאמן",
+    "התעלמות מסדר המילים",
+    "זיהוי כינויים לפי מילון האמנים",
+    "דרישת גרסה תואמת",
+    "הפרש נפח עד 10%",
+    "קבלת התאמה חכמה של שמות האמנים"
+  };
+
+  static void schema(Library l) {
+    l.sql(
+        "CREATE TABLE IF NOT EXISTS trial_keys(f INTEGER PRIMARY KEY,scope TEXT,title TEXT,d"
+            + " INTEGER)");
+    l.sql("CREATE INDEX IF NOT EXISTS trial_scope ON trial_keys(scope,title,d)");
+    l.sql(
+        "CREATE TABLE IF NOT EXISTS trial_hits(side INTEGER,a INTEGER,b INTEGER,PRIMARY"
+            + " KEY(side,a,b))");
+    l.sql(
+        "CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY,r INTEGER,config TEXT,baseline"
+            + " TEXT,added INTEGER,lost INTEGER,fixed INTEGER,introduced INTEGER)");
+    l.sql(
+        "CREATE TABLE IF NOT EXISTS differences(r INTEGER,trial INTEGER,a INTEGER,b INTEGER,change"
+            + " INTEGER,quality INTEGER,PRIMARY KEY(trial,a,b))");
+  }
+
+  static String text(String t, int flags) {
+    if ((flags & 1) != 0) t = MusicIdentity.normalize(t);
+    if ((flags & 2) != 0) {
+      String[] words = t.split(" +");
+      Arrays.sort(words);
+      t = String.join(" ", words);
+    }
+    return t;
+  }
+
+  static void calculate(Library l, long r, String name, int side, boolean cross) throws Exception {
+    if (name == null) {
+      l.sql(
+          "INSERT INTO trial_hits SELECT ?,x.f,y.f FROM groupset x JOIN groupset y"
+              + " USING(r,engine,g) JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f WHERE x.r=?"
+              + " AND x.engine='קטלוג' AND x.f<y.f AND min(a.duration,b.duration)>0 AND a.title<>''"
+              + " AND b.title<>'' AND a.artist<>'' AND b.artist<>''"
+              + (cross ? " AND a.role<>b.role" : ""),
+          side,
+          r);
+      return;
+    }
+    int flags;
+    long delta;
+    try (Cursor config = l.query("SELECT norm,delta FROM experiments WHERE name=?", name)) {
+      if (!config.moveToFirst()) throw new IllegalArgumentException("תצורה חסרה");
+      flags = config.getInt(0);
+      delta = config.getLong(1);
+    }
+    l.sql("DELETE FROM trial_keys");
+    try (Cursor c =
+        l.query(
+            "SELECT id,title,scope,duration FROM files WHERE r="
+                + r
+                + " AND duration>0 AND title<>'' AND artist<>'' AND full<>''")) {
+      while (c.moveToNext()) {
+        check();
+        String t = text(c.getString(1), flags);
+        if (!t.isEmpty())
+          l.sql(
+              "INSERT INTO trial_keys VALUES(?,?,?,?)",
+              c.getLong(0),
+              c.getString(2),
+              t,
+              c.getLong(3));
+      }
+    }
+    String q =
+        "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes FROM trial_keys x JOIN"
+            + " trial_keys y ON x.scope=y.scope AND x.title=y.title AND x.f<y.f AND y.d BETWEEN"
+            + " x.d-? AND x.d+? JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f"
+            + (cross ? " WHERE a.role<>b.role" : "");
+    try (Cursor c = l.query(q, "" + delta, "" + delta)) {
+      while (c.moveToNext()) {
+        check();
+        String a = c.getString(4), b = c.getString(5);
+        if ((flags & 16) != 0
+            && Math.abs(c.getLong(6) - c.getLong(7)) > Math.max(c.getLong(6), c.getLong(7)) / 10)
+          continue;
+        boolean same =
+            text(a, flags).equals(text(b, flags))
+                || ((flags & 4) != 0 && SingerCredits.equivalent(a, b));
+        if ((flags & 40) != 0) {
+          var x = MusicIdentity.profile(c.getString(2), a, "", "");
+          var y = MusicIdentity.profile(c.getString(3), b, "", "");
+          if ((flags & 8) != 0 && !x.versions.equals(y.versions)) continue;
+          same |= (flags & 32) != 0 && MusicIdentity.compare(x, y).automaticMatch();
+        }
+        if (same) l.sql("INSERT INTO trial_hits VALUES(?,?,?)", side, c.getLong(0), c.getLong(1));
+      }
+    }
+  }
+
+  static String summary(Library l, String name) throws Exception {
+    if (name == null) return "קטלוג";
+    try (Cursor c = l.query("SELECT * FROM experiments WHERE name=?", name)) {
+      if (!c.moveToFirst()) throw new IllegalArgumentException();
+      return new JSONObject()
+          .put("name", name)
+          .put("delta", c.getLong(1))
+          .put("flags", c.getInt(2))
+          .toString();
+    }
+  }
+
+  static long run(Library l, long r, String name, String baseline) throws Exception {
+    JSONObject cfg = new JSONObject(l.one("SELECT config FROM runs WHERE id=" + r));
+    boolean cross = cfg.getInt("policy") == 3;
+    if (baseline == null && (cfg.getInt("mode") == 0 || cfg.getInt("mode") == 4))
+      throw new IllegalStateException("לא הופעל קטלוג");
+    l.db.beginTransactionNonExclusive();
+    try {
+      long id = System.currentTimeMillis();
+      l.sql("DELETE FROM trial_hits");
+      calculate(l, r, baseline, 0, cross);
+      calculate(l, r, name, 1, cross);
+      // A split or join can change many pairs. Persist each once, without building a quadratic
+      // string.
+      l.sql(
+          "INSERT INTO differences SELECT ?,?,a,b,direction,CASE WHEN value IN ('הזיהוי נכון','אותה"
+              + " הקלטה') THEN direction WHEN value IN ('הזיהוי שגוי','גרסאות שונות') THEN"
+              + " -direction ELSE 0 END FROM (SELECT x.a AS a,x.b AS b,(2*x.side-1)"
+              + " direction,d.value AS value FROM trial_hits x JOIN files f ON f.id=x.a JOIN files"
+              + " g ON g.id=x.b LEFT JOIN decisions d ON d.a=min(f.k||'#'||f.full,g.k||'#'||g.full)"
+              + " AND d.b=max(f.k||'#'||f.full,g.k||'#'||g.full) WHERE NOT EXISTS(SELECT 1 FROM"
+              + " trial_hits y WHERE y.side=1-x.side AND y.a=x.a AND y.b=x.b))",
+          r,
+          id);
+      l.sql(
+          "INSERT INTO trials SELECT ?,?,?,?,count(CASE WHEN change=1 THEN 1 END),count(CASE WHEN"
+              + " change=-1 THEN 1 END),count(CASE WHEN quality=1 THEN 1 END),count(CASE WHEN"
+              + " quality=-1 THEN 1 END) FROM differences WHERE trial=?",
+          id,
+          r,
+          summary(l, name),
+          summary(l, baseline),
+          id);
+      l.sql("DELETE FROM trial_keys");
+      l.sql("DELETE FROM trial_hits");
+      l.db.setTransactionSuccessful();
+      return id;
+    } finally {
+      l.db.endTransaction();
+    }
+  }
+}

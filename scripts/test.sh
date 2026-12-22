@@ -37,3 +37,6 @@ if [[ -n ${UPSTREAM:-} ]]; then
  run original "$g/rules" "${files[@]}"
  diff "$(cat build/original.path)/trace" "$(cat build/clean.path)/trace"
 fi
+target=$(cat build/clean.path)
+java -jar build/ecj.jar -17 -proc:none -cp "$target" -d "$target" src/Partitions.java bench/PartitionCheck.java
+java -Xmx128m -cp "$target:resources:build/deps/*:build/android.jar" com.musicupdater.app.PartitionCheck

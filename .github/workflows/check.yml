@@ -61,4 +61,5 @@ jobs:
           path: |
             build/Music-Clean.apk
             build/device.*/result
+            build/device.*/*.png
           if-no-files-found: error

@@ -19,6 +19,102 @@ public class Smoke extends Instrumentation {
     if (!ok) throw new AssertionError(why);
   }
 
+  void capture(Clean a, String name) throws Exception {
+    waitForIdleSync();
+    android.os.SystemClock.sleep(450);
+    runOnMainSync(
+        () -> {
+          for (int i = 0; i < a.page.getChildCount(); i++) {
+            android.view.View v = a.page.getChildAt(i);
+            if (v instanceof android.widget.Button)
+              require(
+                  v.getTextAlignment() == android.view.View.TEXT_ALIGNMENT_CENTER,
+                  "button alignment " + name);
+          }
+        });
+    android.graphics.Bitmap bitmap = getUiAutomation().takeScreenshot();
+    try (FileOutputStream out =
+        new FileOutputStream(
+            new File(getTargetContext().getExternalFilesDir(null), name + ".png"))) {
+      require(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out), "screenshot");
+    } finally {
+      bitmap.recycle();
+    }
+  }
+
+  String signatures(Library l, long id) {
+    return l.one(
+        "SELECT group_concat(v) FROM (SELECT engine||':'||name||':'||full||':'||audio AS v FROM"
+            + " groupset JOIN files ON f=id WHERE groupset.r="
+            + id
+            + " ORDER BY engine,name)");
+  }
+
+  interface Attempt {
+    void run() throws Exception;
+  }
+
+  void blocked(Attempt action, String scenario) throws Exception {
+    try {
+      action.run();
+    } catch (IOException denied) {
+      return;
+    }
+    throw new AssertionError("not blocked: " + scenario);
+  }
+
+  void removalChecks(Library l, long id, List<Long> ids, List<Uri> generated, Bundle report)
+      throws Exception {
+    for (int i = 0; i < generated.size(); i++) {
+      require(
+          generated.get(i).toString().equals(l.one("SELECT uri FROM files WHERE id=" + ids.get(i))),
+          "test must own each fixture");
+    }
+    long first = ids.get(0), second = ids.get(1);
+    Removal remove = new Removal(l, id, Collections.singletonList(second), null);
+    blocked(() -> remove.commit(true), "manual split");
+    l.sql(
+        "DELETE FROM decisions WHERE a=? AND b=?",
+        l.one("SELECT k||'#'||full FROM files WHERE id=" + first),
+        l.one("SELECT k||'#'||full FROM files WHERE id=" + second));
+    require(remove.dryRun() > 0, "dry run");
+    require(l.digest(generated.get(1)).size > 0, "dry run changed file");
+    blocked(() -> remove.commit(false), "cancelled");
+    l.sql("UPDATE files SET role=1 WHERE id=?", second);
+    blocked(() -> remove.commit(true), "reference");
+    l.sql("UPDATE files SET role=0 WHERE id=?", second);
+    blocked(() -> new Removal(l, id, ids.subList(0, 2), null).commit(true), "entire binary group");
+    l.sql("UPDATE files SET removed=1 WHERE id=?", first);
+    blocked(() -> remove.commit(true), "no remaining file");
+    l.sql("UPDATE files SET removed=0 WHERE id=?", first);
+    require(remove.dryRun() > 0, "survivor reconnected");
+    try (OutputStream out = l.resolver.openOutputStream(generated.get(4), "wt")) {
+      out.write("changed!".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+    blocked(
+        () -> new Removal(l, id, Arrays.asList(second, ids.get(4)), null).commit(true),
+        "changed selection");
+    require(l.digest(generated.get(1)).size > 0, "batch preflight must precede writes");
+    remove.commit(true);
+    require(remove.completed == 1 && remove.errors.isEmpty(), "real deletion " + remove.errors);
+    try (android.database.Cursor deleted =
+        l.resolver.query(generated.get(1), new String[] {"_id"}, null, null, null)) {
+      require(deleted != null && !deleted.moveToFirst(), "provider still returns deleted entry");
+    }
+    require(
+        l.digest(generated.get(0))
+            .fullSha256
+            .equals(l.one("SELECT full FROM files WHERE id=" + first)),
+        "survivor changed");
+    require(
+        l.count("events WHERE r=" + id + " AND kind='מחיקה'") == 1, "incorrect deletion journal");
+    blocked(() -> remove.commit(true), "replay");
+    report.putString(
+        "removal",
+        "dry run, denial, reference, split, last copy, changed batch, confirmed delete, survivor"
+            + " and replay passed");
+  }
+
   @Override
   public void onStart() {
     Bundle report = new Bundle();
@@ -26,10 +122,11 @@ public class Smoke extends Instrumentation {
     List<Uri> generated = new ArrayList<>();
     int status = Activity.RESULT_CANCELED;
     try {
-      String oracle=org.musicclean.oracle.Reference.run(this);
-      String actual=Reference.run(this);
-      require(oracle.equals(actual),"upstream Android trace diverged");
-      report.putString("parity","9 + 9 device tests and exact trace equality, length "+actual.length());
+      String oracle = org.musicclean.oracle.Reference.run(this);
+      String actual = Reference.run(this);
+      require(oracle.equals(actual), "upstream Android trace diverged");
+      report.putString(
+          "parity", "9 + 9 device tests and exact trace equality, length " + actual.length());
       Library l = Library.get(context);
       long seed = System.currentTimeMillis();
       for (String sample : new String[] {"one", "one", "retag", "other", "broken"}) {
@@ -103,8 +200,63 @@ public class Smoke extends Instrumentation {
           l.query("SELECT id FROM files WHERE " + where + " ORDER BY name")) {
         while (files.moveToNext()) ids.add(files.getLong(0));
       }
+      int direct = l.direct.get();
+      require(direct >= 4, "direct file descriptors " + direct);
+      for (int i = 0; i < 4; i++) {
+        Uri uri = generated.get(i);
+        File tmp = File.createTempFile("original", ".mp3", context.getCacheDir());
+        try {
+          try (InputStream in = l.resolver.openInputStream(uri);
+              FileOutputStream out = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) != -1; ) out.write(buf, 0, n);
+          }
+          AudioContent.validate(tmp);
+          AudioHasher.Hashes h = AudioHasher.hash(tmp, () -> false);
+          AudioMetadata.Value tags = AudioMetadata.read(tmp, () -> false);
+          require(
+              l.one("SELECT full||audio||title||artist||duration FROM files WHERE id=" + ids.get(i))
+                  .equals(
+                      h.fullSha256 + h.audioSha256 + tags.title + tags.artist + tags.durationMs),
+              "descriptor mismatch " + i);
+        } finally {
+          tmp.delete();
+        }
+      }
+      String before = signatures(l, id);
+      l.sql("INSERT OR REPLACE INTO experiments VALUES('strict',0,0)");
+      l.sql("INSERT OR REPLACE INTO experiments VALUES('relaxed',3000,47)");
+      Trials.run(l, id, "strict", null);
+      Trials.run(l, id, "relaxed", "strict");
+      require(signatures(l, id).equals(before), "trial mutated source");
+      long again = System.currentTimeMillis();
+      l.start(again, l.one("SELECT config FROM runs WHERE id=" + id));
+      while (Library.busy) Thread.sleep(50);
+      report.putString(
+          "scan",
+          "direct="
+              + direct
+              + " cached="
+              + l.cached
+              + " cold_read_ms="
+              + l.one("SELECT readms FROM runs WHERE id=" + id)
+              + " warm_read_ms="
+              + l.one("SELECT readms FROM runs WHERE id=" + again)
+              + " stages="
+              + l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + again));
+      require(
+          l.cached.get() >= 3 && signatures(l, again).equals(before),
+          "repeat scan "
+              + report.getString("scan")
+              + " "
+              + l.one("SELECT group_concat(detail) FROM events WHERE r=" + again));
       Intent launch = new Intent(context, Clean.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       Clean a = (Clean) startActivitySync(launch);
+      capture(a, "home");
+      runOnMainSync(() -> a.go(a::locations));
+      capture(a, "scan");
+      runOnMainSync(() -> a.go(a::groupsPage));
+      capture(a, "results");
       waitForIdleSync();
       runOnMainSync(
           () -> {
@@ -155,6 +307,7 @@ public class Smoke extends Instrumentation {
             a.settings();
             a.home();
           });
+      removalChecks(l, id, ids, generated, report);
       report.putString("result", "MUSIC_CLEAN_PASS");
       status = Activity.RESULT_OK;
     } catch (Throwable e) {

@@ -33,10 +33,37 @@ public class Measure {
         input.add(s);
       }
       long t = System.nanoTime();
-      var result = BuildDuplicateIndex.compile(input);
+      int[] result = new int[2 * n];
+      boolean compact = Boolean.getBoolean("compact");
+      int largest = n;
+      if (compact) {
+        Partitions plan = new Partitions(n);
+        input.forEach(plan::add);
+        plan.compile(
+            input::get,
+            (i, a, b) -> {
+              result[2 * i] = a;
+              result[2 * i + 1] = b;
+            });
+        largest = plan.largest;
+      } else {
+        int j = 0;
+        for (var m : BuildDuplicateIndex.compile(input)) {
+          result[j++] = m.smart;
+          result[j++] = m.exact;
+        }
+      }
+      System.out.printf("compact=%b largest=%d ", compact, largest);
+      try (java.io.DataOutputStream out =
+          new java.io.DataOutputStream(
+              new java.io.FileOutputStream(System.getProperty("dir") + "/" + compact + "-" + n))) {
+        for (int member : result) out.writeInt(member);
+      } catch (Exception e) {
+        throw new RuntimeException(e);
+      }
       long elapsed = (System.nanoTime() - t) / 1000000;
       Set<Integer> groups = new HashSet<>();
-      for (var m : result) groups.add(m.smart);
+      for (int j = 0; j < n; j++) groups.add(result[2 * j]);
       Runtime rt = Runtime.getRuntime();
       System.out.printf(
           "rows=%d smart=%d elapsed_ms=%d heap_at_end_MiB=%d%n",

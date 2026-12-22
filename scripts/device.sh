@@ -28,5 +28,9 @@ unzip -p build/Music-Clean.apk classes.dex | sha256sum
 if [[ ${COMPILE_ONLY:-0} == 1 ]];then exit 0;fi
 adb install -r build/Music-Clean.apk
 adb install -r "$out/test.apk"
+adb shell wm size 1080x2160
+adb shell wm density 420
+adb shell input keyevent 82
 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
 grep -q MUSIC_CLEAN_PASS "$out/result"
+for name in home scan results;do adb pull "/sdcard/Android/data/org.musicclean.local/files/$name.png" "$out/$name.png"; done

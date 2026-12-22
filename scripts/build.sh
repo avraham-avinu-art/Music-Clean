@@ -4,10 +4,11 @@ b=build/android-15
 a=build/android-35/android.jar
 out=$(mktemp -d build/apk.XXXXXX)
 mkdir "$out/classes"
-java -jar build/ecj.jar -17 -proc:none -warn:none -encoding UTF-8 -cp "$(echo build/deps/{documentfile*,core*,jsoup}.jar|tr ' ' ':'):build/android.jar" -d "$out/classes" engine/*.java src/*.java
+python3 scripts/adapt.py "$out"
+java -jar build/ecj.jar -17 -proc:none -warn:none -encoding UTF-8 -cp "$(echo build/deps/{documentfile*,core*,jsoup}.jar|tr ' ' ':'):build/android.jar" -d "$out/classes" engine/*.java src/*.java "$out"/Descriptor*.java
 (cd "$out/classes"; zip -qr ../app.jar .)
 "$b/aapt2" compile --dir res -o "$out/res.zip"
-"$b/aapt2" link -I "$a" --manifest AndroidManifest.xml -o "$out/base.apk" "$out/res.zip"
+"$b/aapt2" link -A assets -I "$a" --manifest AndroidManifest.xml -o "$out/base.apk" "$out/res.zip"
 "$b/d8" --min-api 30 --lib "$a" --output "$out" "$out/app.jar" build/deps/{documentfile*,core*,jsoup}.jar
 (cd "$out"; zip -q base.apk classes*.dex)
 (cd resources; zip -qr "../$out/base.apk" music-catalog)
