@@ -28,5 +28,5 @@ python3 - <<'PY'
 import zipfile
 with zipfile.ZipFile('android-35/android.jar') as z,zipfile.ZipFile('android.jar','w') as o:
  for i in z.namelist():
-  if i.startswith(('android/','dalvik/','org/xmlpull/')):o.writestr(i,z.read(i))
+  if i.startswith(('android/','dalvik/','org/xmlpull/','org/json/')):o.writestr(i,z.read(i))
 PY

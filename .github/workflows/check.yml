@@ -1,0 +1,45 @@
+name: Music Clean
+on:
+  push:
+    paths-ignore: ['docs/**','README.md']
+  pull_request:
+    paths-ignore: ['docs/**','README.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/setup.sh
+      - run: bash scripts/test.sh
+      - run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Music-Clean-preview
+          path: build/Music-Clean.apk
+          if-no-files-found: error
+  emulator:
+    needs: host
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: bash scripts/setup.sh && bash scripts/build.sh
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          script: bash scripts/device.sh
