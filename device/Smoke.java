@@ -121,6 +121,39 @@ public class Smoke extends Instrumentation {
     return id;
   }
 
+  static boolean containsText(android.view.View view, String... parts) {
+    if (view instanceof android.widget.TextView) {
+      String value = ((android.widget.TextView) view).getText().toString();
+      boolean all = true;
+      for (String part : parts) all &= value.contains(part);
+      if (all) return true;
+    }
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++)
+        if (containsText(group.getChildAt(i), parts)) return true;
+    }
+    return false;
+  }
+
+  static boolean clickText(android.view.View view, String caption) {
+    if (view instanceof android.widget.TextView
+        && ((android.widget.TextView) view).getText().toString().equals(caption)) {
+      android.view.View target = view;
+      while (target != null && !target.isClickable()) {
+        android.view.ViewParent parent = target.getParent();
+        target = parent instanceof android.view.View ? (android.view.View) parent : null;
+      }
+      return target != null && target.performClick();
+    }
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++)
+        if (clickText(group.getChildAt(i), caption)) return true;
+    }
+    return false;
+  }
+
   void scopes(Library l, Bundle report) throws Exception {
     require(
         l.count("roots") == 0
@@ -133,7 +166,7 @@ public class Smoke extends Instrumentation {
     l.sql("DELETE FROM decisions WHERE a='prior-a'");
     report.putString(
         "upgrade",
-        "0.2.0 to 0.3.0 preserved history, preference and decision, migrated old roots without"
+        "0.2.0 to current version preserved history, preference and decision, migrated old roots without"
             + " selection");
     Scope first = new Scope();
     first.mode = 4;
@@ -463,15 +496,45 @@ public class Smoke extends Instrumentation {
       Clean a = (Clean) startActivitySync(launch);
       checkpoint("home");
       capture(a, "home");
-      runOnMainSync(a::fresh);
+      runOnMainSync(() -> {
+        require(containsText(a.rootBox, "Music Clean"), "home branding");
+        require(containsText(a.rootBox, "ניהול מוזיקה ואיתור כפילויות"), "home subtitle");
+        require(!containsText(a.page, "ספריית המוזיקה"), "misleading home title");
+      });
+      runOnMainSync(() -> require(clickText(a.rootBox, "סריקת כפילויות חדשה"), "home scan action"));
       checkpoint("locations");
       capture(a, "scan");
+      runOnMainSync(() -> {
+        require(a.wizard.scope.entries.isEmpty(), "new scan starts empty");
+        require(clickText(a.page, "אפשרויות נוספות"), "advanced options hidden behind action");
+      });
+      capture(a, "scan-more");
+      runOnMainSync(() -> {
+        require(clickText(a.page, "הגדרות זיהוי מתקדמות"), "advanced mechanism action");
+      });
+      capture(a, "scan-options");
+      runOnMainSync(() -> {
+        require(a.wizard.scope.mode == 2, "default comprehensive");
+        a.go(a.wizard::methods);
+      });
+      capture(a, "methods");
+      runOnMainSync(() -> a.onBackPressed());
+      runOnMainSync(() -> {
+        a.onBackPressed();
+        a.onBackPressed();
+      });
       runOnMainSync(
           () -> {
             a.wizard.scope.add(root("B"));
             a.go(a.wizard::options);
             a.onBackPressed();
             require(a.wizard.scope.entries.size() == 1, "lost selection");
+            a.wizard.add(root("A"));
+            require(a.wizard.scope.entries.size() == 2, "multiple selection");
+            a.wizard.wholeDevice = true;
+            a.wizard.add(root("C"));
+            require(a.wizard.scope.entries.size() == 1 && a.wizard.scope.entries.containsKey(root("C")),
+                "explicit folder replaces all-device scope");
           });
       runOnMainSync(() -> a.go(a::groupsPage));
       checkpoint("groups");
@@ -532,19 +595,11 @@ public class Smoke extends Instrumentation {
             a.wizard.add(generated.get(0).toString());
             a.refresh();
           });
-      Library.worker.submit(() -> {}).get();
+      ScanWizard.access.submit(() -> {}).get();
       capture(a, "wizard");
       runOnMainSync(
           () -> {
-            boolean shown = false;
-            for (int i = 0; i < a.page.getChildCount(); i++) {
-              if (a.page.getChildAt(i) instanceof android.widget.Button b) {
-                String text = b.getText().toString();
-                if (text.contains("mc-" + seed + "-0.mp3")
-                    && text.contains("ניתן לקריאה")
-                    && !text.contains("תיקיות משנה")) shown = true;
-              }
-            }
+            boolean shown = containsText(a.page, "mc-" + seed + "-0.mp3", "ניתן לקריאה");
             require(shown, "selected filename or status missing");
           });
       runOnMainSync(
@@ -578,9 +633,12 @@ public class Smoke extends Instrumentation {
       runOnMainSync(
           () -> {
             a.go(() -> a.play(ids.subList(0, 2)));
-            a.deck.start(ids, 0, false);
+            a.deck.start(ids.subList(0, 2), 0, true);
           });
       capture(a, "player");
+      runOnMainSync(() -> { a.deck.start(ids, 0, false); a.go(() -> a.deck.show(ids, false)); });
+      capture(a, "regular-player");
+      runOnMainSync(() -> a.onBackPressed());
       for (int i = 0; i < 60 && !a.deck.ready; i++) {
         SystemClock.sleep(100);
         waitForIdleSync();
@@ -809,3 +867,4 @@ public class Smoke extends Instrumentation {
         "consent", "other app media: system cancel preserved, confirm removed, reconciled");
   }
 }
+

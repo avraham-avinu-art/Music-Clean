@@ -57,6 +57,7 @@ final class Library {
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
+    sql("CREATE INDEX IF NOT EXISTS identity_run ON files(r,k,full,removed)");
     sql("CREATE INDEX IF NOT EXISTS addresses ON files(r,uri)");
     sql("CREATE INDEX IF NOT EXISTS listing ON files(r,name)");
     sql(
@@ -66,6 +67,7 @@ final class Library {
     sql("CREATE TABLE IF NOT EXISTS events(r INTEGER,kind TEXT,detail TEXT)");
     sql("CREATE INDEX IF NOT EXISTS events_scan ON events(r,kind)");
     sql("CREATE INDEX IF NOT EXISTS version_cache ON files(full,bytes)");
+    sql("CREATE INDEX IF NOT EXISTS reuse_lookup ON files(k,uri,bytes,modified,id DESC) WHERE removed=0 AND issue=''");
     sql("CREATE TABLE IF NOT EXISTS decisions(a TEXT,b TEXT,value TEXT,PRIMARY KEY(a,b))");
     sql("CREATE TABLE IF NOT EXISTS ignored(k TEXT PRIMARY KEY)");
     sql("CREATE TABLE IF NOT EXISTS experiments(name TEXT PRIMARY KEY,delta INTEGER,norm INTEGER)");
@@ -138,6 +140,13 @@ final class Library {
   volatile String runningConfig;
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
+  final Set<String> ignoredKeys = new HashSet<>();
+  int discoveryBatch;
+
+  void flushDiscovery() {
+    if (discoveryBatch == 0) return;
+    try { db.setTransactionSuccessful(); } finally { discoveryBatch = 0; db.endTransaction(); }
+  }
 
   void event(String type, String detail) {
     sql("INSERT INTO events VALUES(?,?,?)", run, type, detail);
@@ -171,7 +180,9 @@ final class Library {
     for (String x : protectedRoots)
       if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
         role = 1;
-    if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
+    if (ignoredKeys.contains(k)) return;
+    if (discoveryBatch == 0) db.beginTransactionNonExclusive();
+    discoveryBatch++;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     sql(
@@ -192,6 +203,7 @@ final class Library {
         scope);
     if (role == 1) sql("UPDATE files SET role=1 WHERE r=? AND k=?", run, k);
     progress = "מחפשים מוזיקה במיקומים שבחרת · נמצאו " + (++seen) + " פריטים";
+    if (discoveryBatch >= 128) flushDiscovery();
   }
 
   void tree(Uri root, int role, boolean deep) throws Exception {
@@ -310,6 +322,8 @@ final class Library {
   final AtomicInteger cached = new AtomicInteger(),
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
+  final java.util.concurrent.atomic.AtomicLong metadataElapsed = new java.util.concurrent.atomic.AtomicLong();
+  final java.util.concurrent.atomic.AtomicLong hashElapsed = new java.util.concurrent.atomic.AtomicLong();
   boolean strict;
 
   boolean reuse(Cursor c) {
@@ -386,6 +400,7 @@ final class Library {
     long id = num(c, "id");
     if (num(c, "bytes") > 0 && in.getChannel().size() != num(c, "bytes"))
       throw new IOException("גודל הקובץ השתנה");
+    long hashStart = SystemClock.elapsedRealtime();
     AudioHasher.Hashes h;
     String issue = "";
     try {
@@ -397,6 +412,8 @@ final class Library {
       h = AudioHasher.hashStream(in, () -> stop);
       issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
     }
+    hashElapsed.addAndGet(SystemClock.elapsedRealtime() - hashStart);
+    long metadataStart = SystemClock.elapsedRealtime();
     String cache =
         strict
             ? ""
@@ -439,6 +456,7 @@ final class Library {
       t = AudioMetadata.fromJson(cache);
       rate = new JSONObject(cache).optLong("rate");
     }
+    metadataElapsed.addAndGet(SystemClock.elapsedRealtime() - metadataStart);
     if ("media".equals(u.getAuthority())) {
       try (Cursor current =
           resolver.query(
@@ -599,7 +617,7 @@ final class Library {
 
   void identify() throws Exception {
     if (mode == 4 || mode == 2 || mode == 3) {
-      progress = "חיפוש קבצים עם חתימות תוכן זהות";
+      progress = "מחפשים קבצים ותוכן MP3 זהים";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
       contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
     }
@@ -619,6 +637,7 @@ final class Library {
         boolean catalog = mode != 0 && mode != 4;
         Partitions plan;
         long[] ids;
+        final List<Song> catalogInput = new ArrayList<>();
         try (Cursor c =
             query(
                 "SELECT * FROM files WHERE r="
@@ -637,6 +656,7 @@ final class Library {
               if (mode != 1 && mode != 4) device(c, store, detector);
               if (mode != 0 && mode != 4) {
                 plan.add(song(c));
+                 if (ids.length <= 4096) catalogInput.add(song(c));
                 ids[c.getPosition()] = id;
               }
               if (mode != 1 && (c.isLast() || c.getPosition() % 32 == 31)) {
@@ -650,26 +670,27 @@ final class Library {
         }
         if (mode == 2 || mode == 3) Unified.expand(this, store, settings, scope);
         if (catalog) {
-          progress = "קיבוץ הקטלוג · " + ids.length;
+          progress = "קיבוץ שירים לפי כללי הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
           try {
             int[] done = {0};
+            List<Object[]> batch = new ArrayList<>(128);
             plan.compile(
                 i -> {
                   if (stop) throw new CancellationException();
-                  try (Cursor row = query("SELECT * FROM files WHERE id=" + ids[i])) {
+                  if (!catalogInput.isEmpty()) return catalogInput.get(i);
+                   try (Cursor row = query("SELECT k,name,bytes,title,artist,album,duration,md5,format FROM files WHERE id=" + ids[i])) {
                     if (!row.moveToFirst()) throw new IllegalStateException("קלט חסר");
                     return song(row);
                   }
                 },
                 (i, smart, exact) -> {
-                  progress = "קיבוץ הקטלוג · " + (++done[0]) + " / " + ids.length;
-                  group(
-                      "קטלוג",
-                      scope + "#" + smart,
-                      ids[i],
-                      "RecordingGroups.compile · smart " + smart + " · exact " + exact);
+                  progress = "קיבוץ שירים לפי כללי הקטלוג · " + (++done[0]) + " / " + ids.length;
+                  batch.add(new Object[]{run, "קטלוג", scope+"#"+smart,ids[i],
+                      "RecordingGroups.compile · smart " + smart + " · exact " + exact});
+                  if(batch.size()==128) flushCatalog(batch);
                 });
+            flushCatalog(batch);
             event("ביצועי קטלוג", "קבצים " + ids.length + " · רכיב מרבי " + plan.largest);
           } finally {
             PageRead.end();
@@ -686,10 +707,20 @@ final class Library {
         run);
   }
 
+  void flushCatalog(List<Object[]> batch) {
+    if (batch.isEmpty()) return;
+    db.beginTransactionNonExclusive();
+    try {
+      for (Object[] args : batch) sql("INSERT OR IGNORE INTO groupset VALUES(?,?,?,?,?)",args);
+      db.setTransactionSuccessful();
+    } finally { db.endTransaction(); }
+    batch.clear();
+  }
+
   static boolean sameBytes(ContentResolver resolver, Uri a, Uri b) throws Exception {
-    try (InputStream x = resolver.openInputStream(a);
-        InputStream y = resolver.openInputStream(b)) {
-      byte[] left = new byte[65536], right = new byte[65536];
+    try (InputStream x = new BufferedInputStream(resolver.openInputStream(a), 262144);
+        InputStream y = new BufferedInputStream(resolver.openInputStream(b), 262144)) {
+      byte[] left = new byte[262144], right = new byte[262144];
       for (; ; ) {
         check();
         int n = x.read(left);
@@ -700,7 +731,11 @@ final class Library {
           if (read < 0) return false;
           got += read;
         }
-        for (int i = 0; i < n; i++) if (left[i] != right[i]) return false;
+        if (n == left.length) {
+          if (!Arrays.equals(left, right)) return false;
+        } else {
+          for (int i = 0; i < n; i++) if (left[i] != right[i]) return false;
+        }
       }
     }
   }
@@ -820,6 +855,8 @@ final class Library {
             JSONObject o = new JSONObject(config);
             strict = o.optBoolean("strict", false);
             cached.set(0);
+            metadataElapsed.set(0);
+            hashElapsed.set(0);
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
@@ -828,6 +865,10 @@ final class Library {
             exclusions.clear();
             protectedRoots.clear();
             seen = 0;
+           ignoredKeys.clear();
+           try (Cursor ignored = query("SELECT k FROM ignored")) {
+             while (ignored.moveToNext()) ignoredKeys.add(ignored.getString(0));
+           }
             sql("INSERT INTO runs VALUES(?,?,?,?,0,0,0)", id, "פעילה", config, VERSION);
             if (mode == 5) sql("INSERT INTO refreshes VALUES(?)", run);
             try (Cursor protections = query("SELECT uri FROM protected")) {
@@ -856,18 +897,23 @@ final class Library {
                 progress = "מחפשים קבצים · " + (i + 1) + " מתוך " + roots.length();
                 if (root.startsWith("media:")) media(root.substring(6));
                 else tree(Uri.parse(root), a.getInt(1), a.getInt(2) == 1);
+                flushDiscovery();
                 sql("UPDATE visits SET status='נסרק' WHERE r=? AND uri=?", run, root);
               } catch (InterruptedException e) {
                 throw e;
               } catch (Exception e) {
+                flushDiscovery();
                 sql("UPDATE visits SET status='נכשל' WHERE r=? AND uri=?", run, root);
                 event("תקלה", root + " " + e);
               }
             }
+            flushDiscovery();
             long discovery = SystemClock.elapsedRealtime();
             recordTime("גילוי", begin, seen);
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event("ביצועי קריאה", "זמן מצטבר לקריאת תגיות ואימות שמע (ms): " + metadataElapsed.get());
+            event("ביצועי קריאה", "זמן מצטבר לחישוב חתימות (ms): " + hashElapsed.get());
             event(
                 "אופן הקריאה",
                 "קריאה ישירה: "
@@ -900,12 +946,15 @@ final class Library {
                 rt.totalMemory() - rt.freeMemory(),
                 id);
           } catch (Exception | OutOfMemoryError e) {
+            if (discoveryBatch != 0) { discoveryBatch = 0; db.endTransaction(); }
             event("תקלה", e.toString());
             sql("UPDATE runs SET state=? WHERE id=?", stop ? "בוטלה" : "נכשלה", id);
           } finally {
+            if (discoveryBatch != 0) { discoveryBatch = 0; db.endTransaction(); }
             if (lock.isHeld()) lock.release();
             busy = false;
           }
         });
   }
 }
+
