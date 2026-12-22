@@ -402,7 +402,7 @@ public final class Clean extends Activity {
       tab.setCompoundDrawables(
           null, new Symbol(new int[] {0, 2, 3, 5}[i], col, dp(23)), null, null);
       tab.setCompoundDrawablePadding(dp(3));
-      tab.setBackground(surface(i == active ? 0xff25443f : 0x00000000));
+      tab.setBackground(surface(i == active ? 0xff20364d : 0x00000000));
       tab.setOnClickListener(
           v -> {
             if (index == 0) {
@@ -698,7 +698,7 @@ public final class Clean extends Activity {
     LinearLayout hero = row();
     hero.setPadding(dp(16), dp(18), dp(12), dp(18));
     GradientDrawable g = new GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, new int[] {0xff21463e, 0xff1c3335});
+        GradientDrawable.Orientation.TL_BR, new int[] {0xff20364d, 0xff18273c});
     g.setCornerRadius(dp(20));
     hero.setBackground(g);
     LinearLayout copy = row();
@@ -716,18 +716,19 @@ public final class Clean extends Activity {
     primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
     if (r != 0) {
       h("הסריקה האחרונה");
-      note(date(r) + " · " + run("state"));
+      note(date(r));
       totals();
       actionRow("לכל הכפילויות", "השוואת העותקים ובחירה מה לשמור", () -> go(this::groupsPage));
       if (!busy) actionRow("סריקה חוזרת", "בדיוק באותם מיקומים", () -> repeat(run("config")));
     }
-    TextView count = label("המוזיקה שלי · טוען…", 15, SOFT);
+    h("המוזיקה שלי");
+    TextView count = label("טוען…", 15, SOFT);
     Browser.io.execute(() -> {
       try (Cursor c = l.query("SELECT count(*),sum(bytes) FROM collection JOIN files ON id=f WHERE removed=0")) {
         c.moveToFirst();
         String value = c.getLong(0) == 0 ? "עדיין לא נוספו שירים"
             : c.getLong(0) + " שירים · " + size(c.getLong(1));
-        ui.post(() -> count.setText("המוזיקה שלי · " + value));
+        ui.post(() -> count.setText(value));
       } catch (Exception e) {
         ui.post(() -> count.setText("לא ניתן לטעון את הספרייה"));
       }
