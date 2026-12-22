@@ -109,8 +109,11 @@ final class Browser extends BaseAdapter {
     line.addView(clear, a.dp(44), a.dp(48));
     a.add(line);
     LinearLayout bar = a.row();
-    TextView sort = chip("↕  " + sortName(), this::sortMenu);
+    TextView sort = chip("מיון: " + sortName(), this::sortMenu);
     a.equal(bar, sort);
+    TextView direction = chip(st.down ? "↓" : "↑", () -> { st.down = !st.down; st.reset(); a.refresh(); });
+    direction.setContentDescription(st.down ? "סדר יורד; לחצו למעבר לסדר עולה" : "סדר עולה; לחצו למעבר לסדר יורד");
+    bar.addView(direction, a.dp(48), a.dp(48));
     TextView filters = chip("סינון" + (hasFilters() ? " ✓" : ""), this::filter);
     a.equal(bar, filters);
     if (library) {
@@ -186,11 +189,8 @@ final class Browser extends BaseAdapter {
     String[] values = groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","מקום שניתן לפנות","סיבת הזיהוי","נפח הקבוצה"} : labels;
     a.choose("מיון לפי", values, i -> {
       if (groups) st.order=i; else a.sort=i;
-      a.choose("סדר התצוגה", new String[]{"סדר עולה (א–ת / מהקטן לגדול)","סדר יורד (ת–א / מהגדול לקטן)"}, j -> {
-        st.down = j==1;
-        st.reset();
-        a.refresh();
-      });
+      st.reset();
+      a.refresh();
     });
   }
 
