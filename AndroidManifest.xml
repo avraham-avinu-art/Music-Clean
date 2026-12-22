@@ -4,6 +4,7 @@
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
  <application android:theme="@style/Clean" android:allowBackup="false" android:supportsRtl="true" android:label="Music Clean" android:icon="@drawable/logo">
+  <provider android:name="com.musicupdater.app.MediaDocument" android:authorities="org.musicclean.local.media" android:exported="false"/>
   <activity android:name="com.musicupdater.app.Clean" android:exported="true" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>

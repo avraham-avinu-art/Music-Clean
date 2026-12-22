@@ -1,0 +1,4 @@
+rows=100 smart=90 elapsed_ms=1232 heap_at_end_MiB=10
+rows=1000 smart=900 elapsed_ms=3372 heap_at_end_MiB=97
+rows=10000 smart=9000 elapsed_ms=32364 heap_at_end_MiB=377
+rows=20000 smart=18000 elapsed_ms=97252 heap_at_end_MiB=871
