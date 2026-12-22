@@ -43,3 +43,10 @@ jobs:
           api-level: 30
           arch: x86_64
           script: bash scripts/device.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Music-Clean-emulator-tested
+          path: |
+            build/Music-Clean.apk
+            build/device.*/result
+          if-no-files-found: error

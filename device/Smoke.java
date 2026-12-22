@@ -87,13 +87,61 @@ public class Smoke extends Instrumentation {
         if (e.equals("קובץ")) require(n == 2, "full hash count=" + n);
         report.putLong(e, n);
       }
+      require(
+          l.count("groupset WHERE r=" + id + " AND engine='קובץ' AND reason LIKE '%כל הבתים%'")
+              == 2,
+          "byte verification");
+      require(Library.sameBytes(l.resolver, generated.get(0), generated.get(1)), "same bytes");
+      require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(2)), "tag change");
+      require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(3)), "same size only");
+      List<Long> ids = new ArrayList<>();
+      try (android.database.Cursor files =
+          l.query("SELECT id FROM files WHERE " + where + " ORDER BY name")) {
+        while (files.moveToNext()) ids.add(files.getLong(0));
+      }
       Intent launch = new Intent(context, Clean.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       Clean a = (Clean) startActivitySync(launch);
       waitForIdleSync();
       runOnMainSync(
           () -> {
             a.r = id;
+            require(
+                a.getWindow().getDecorView().getLayoutDirection()
+                    == android.view.View.LAYOUT_DIRECTION_RTL,
+                "RTL");
             a.files();
+            a.term = "mc-" + seed;
+            a.files();
+            a.term = "";
+            a.file(ids.get(0));
+            a.groupPage(
+                "קובץ",
+                l.one("SELECT g FROM groupset WHERE f=" + ids.get(0) + " AND engine='קובץ'"));
+            List<Long> pair = ids.subList(0, 2);
+            a.compare(pair);
+            a.play(pair);
+            a.review(pair, 3);
+            a.review(pair, 0);
+            require(a.decision(ids.get(0), ids.get(1)).equals(a.verdicts[3]), "manual split lost");
+            a.picks.addAll(pair);
+            try {
+              a.management();
+              for (int i = 0; i < a.page.getChildCount(); i++) {
+                android.view.View view = a.page.getChildAt(i);
+                if (view instanceof android.widget.Button)
+                  require(
+                      !((android.widget.Button) view)
+                          .getText()
+                          .toString()
+                          .contains("מחיקה לצמיתות"),
+                      "unsafe bulk action");
+              }
+              a.quality();
+              a.locations();
+            } catch (Exception e) {
+              throw new AssertionError(e);
+            }
+            a.picks.clear();
             a.filters();
             a.groupsPage();
             a.reports();

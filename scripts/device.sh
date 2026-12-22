@@ -21,6 +21,8 @@ java -jar build/ecj.jar -17 -proc:none -warn:none -encoding UTF-8 -cp "$base/app
 "$b/aapt2" link -I "$a" --manifest device/AndroidManifest.xml -A "$out/assets" -o "$out/test.apk"
 (cd "$out"; zip -q test.apk classes.dex)
 "$b/apksigner" sign --ks build/debug.jks --ks-pass pass:android "$out/test.apk"
+sha256sum build/Music-Clean.apk
+unzip -p build/Music-Clean.apk classes.dex | sha256sum
 adb install -r build/Music-Clean.apk
 adb install -r "$out/test.apk"
 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
