@@ -754,17 +754,44 @@ final class Library {
     sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
   }
 
+  /**
+   * Exact-file mode only: a positive byte length with no peer in the same scope
+   * cannot produce a full-file duplicate. Unknown sizes are never discarded.
+   * Other modes still inspect every file because audio and recording matches
+   * may differ in container size.
+   */
+  Set<Long> exactFileCandidates() throws Exception {
+    Set<Long> candidates = new HashSet<>();
+    try (Cursor c = query(
+        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 OR EXISTS "
+            + "(SELECT 1 FROM files other WHERE other.r=f.r AND other.id<>f.id "
+            + "AND other.scope=f.scope AND other.bytes=f.bytes))",
+        "" + run)) {
+      while (c.moveToNext()) {
+        check();
+        candidates.add(c.getLong(0));
+      }
+    }
+    return candidates;
+  }
+
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
     ExecutorService pool = Executors.newFixedThreadPool(threads);
     CompletionService<Void> results = new ExecutorCompletionService<>(pool);
     int pending = 0;
+    // Only exact-file mode can safely exclude unique, known-size files.
+    Set<Long> eligible = mode == 4 ? exactFileCandidates() : null;
     try (Cursor rows = query("SELECT id FROM files WHERE r=" + run + " ORDER BY id")) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
+        if (eligible != null && !eligible.contains(id)) {
+          progress = "סינון מוקדם · " + finished.incrementAndGet() + " / " + total;
+          continue;
+        }
         results.submit(
             () -> {
               check();
