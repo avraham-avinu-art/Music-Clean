@@ -166,7 +166,7 @@ public class Smoke extends Instrumentation {
     l.sql("DELETE FROM decisions WHERE a='prior-a'");
     report.putString(
         "upgrade",
-        "0.2.0 to 0.3.0 preserved history, preference and decision, migrated old roots without"
+        "0.2.0 to current version preserved history, preference and decision, migrated old roots without"
             + " selection");
     Scope first = new Scope();
     first.mode = 4;

@@ -3,7 +3,11 @@ set -euo pipefail
 mkdir -p build/deps
 cd build
 fetch(){
-  if [[ ! -s $2 ]]; then curl -fsSL --retry 3 "$1" -o "$2.part"; mv "$2.part" "$2"; fi
+  if [[ ! -s $2 ]]; then
+    echo "Fetching $2"
+    curl -fsSL --retry 7 --retry-delay 7 --retry-max-time 180 "$1" -o "$2.part"
+    mv "$2.part" "$2"
+  fi
 }
 m=https://repo.maven.apache.org/maven2
 fetch "$m/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar" ecj.jar
@@ -30,3 +34,4 @@ with zipfile.ZipFile('android-35/android.jar') as z,zipfile.ZipFile('android.jar
  for i in z.namelist():
   if i.startswith(('android/','dalvik/','org/xmlpull/','org/json/')):o.writestr(i,z.read(i))
 PY
+

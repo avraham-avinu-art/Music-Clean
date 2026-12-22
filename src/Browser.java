@@ -451,7 +451,8 @@ final class Browser extends BaseAdapter {
                                   ? a.location(s(c, "folder"))
                                   : a.sort == 10
                                       ? a.volumeName(s(c, "volume"))
-                                      : a.sort == 3 ? s(c, "album") : "";
+                                      : a.sort == 3 ? s(c, "album") :
+                                          s(c, "name").equals(s(c, "title")) ? "" : s(c, "name");
                 }
                 items.add(t);
               }
@@ -573,6 +574,10 @@ final class Browser extends BaseAdapter {
         if (i == 0) {
           t.setMaxLines(2);
           t.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        if (i == 2 && !a.detail) {
+          t.setMaxLines(1);
+          t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         }
         body.addView(t, -1, -2);
       }

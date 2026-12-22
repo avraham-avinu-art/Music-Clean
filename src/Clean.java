@@ -715,20 +715,18 @@ public final class Clean extends Activity {
       actionRow("הצגת הכפילויות", "בדיקה, האזנה ובחירת העותקים", () -> go(this::groupsPage));
       if (!busy) actionRow("סריקה חוזרת", "בדיוק באותם מיקומים", () -> repeat(run("config")));
     }
-    h("המוזיקה שלי");
-    TextView count = label("טוען…", 14, SOFT);
+    TextView count = label("המוזיקה שלי · טוען…", 15, SOFT);
     Browser.io.execute(() -> {
       try (Cursor c = l.query("SELECT count(*),sum(bytes) FROM collection JOIN files ON id=f WHERE removed=0")) {
         c.moveToFirst();
         String value = c.getLong(0) == 0 ? "עדיין לא נוספו שירים"
             : c.getLong(0) + " שירים · " + size(c.getLong(1));
-        ui.post(() -> count.setText(value));
+        ui.post(() -> count.setText("המוזיקה שלי · " + value));
       } catch (Exception e) {
         ui.post(() -> count.setText("לא ניתן לטעון את הספרייה"));
       }
     });
-    actionRow("עיון בשירים", "חיפוש, מיון והשמעה", () -> go(this::libraryPage));
-    actionRow("מיקומי המוזיקה", "אחסון פנימי, כרטיס זיכרון ותיקיות", this::editLibrary);
+    compactActions("עיון בשירים", () -> go(this::libraryPage), "מיקומי המוזיקה", this::editLibrary);
     if (r != 0) actionRow("היסטוריית סריקות", "", () -> go(this::history));
   }
 
@@ -842,16 +840,21 @@ public final class Clean extends Activity {
                 toast("ההעדפה נשמרה");
               });
         });
-    h("קבצים מוחרגים · לחיצה להחזרה");
-    try (Cursor c = l.query("SELECT k FROM ignored")) {
+    long ignored = l.count("ignored");
+    if (ignored > 0) actionRow("קבצים מוחרגים", ignored + " קבצים לא ייכללו בסריקות", () -> go(this::ignoredPage));
+  }
+
+  void ignoredPage() {
+    screen("קבצים מוחרגים");
+    note("לחצו על קובץ להחזרתו לסריקות עתידיות.");
+    try (Cursor c = l.query("SELECT k FROM ignored ORDER BY k")) {
+      if (c.getCount() == 0) note("אין קבצים מוחרגים");
       while (c.moveToNext()) {
         String k = c.getString(0);
-        button(
-            k,
-            () -> {
-              l.sql("DELETE FROM ignored WHERE k=?", k);
-              refresh();
-            });
+        actionRow(location(k), "החזרה לסריקות", () -> confirm("החזרה לסריקות", location(k), () -> {
+          l.sql("DELETE FROM ignored WHERE k=?", k);
+          refresh();
+        }));
       }
     }
   }
@@ -1264,7 +1267,7 @@ public final class Clean extends Activity {
         v = field("אחסון", volume),
         m = field("סוג התאמה", engine);
     String[] fields = {"bytes", "duration", "bitrate", "modified"},
-        names = {"נפח בבתים", "משך בשניות", "קצב בקילוביט לשנייה", "שינוי בתאריך YYYY-MM-DD"};
+        names = {"נפח ב-MB", "משך בשניות", "קצב בקילוביט לשנייה", "תאריך שינוי (YYYY-MM-DD)"};
     EditText[] inputs = new EditText[8];
     for (int i = 0; i < 8; i++) inputs[i] = field(names[i / 2] + (i % 2 == 0 ? " מ־" : " עד"), "");
     primary(
@@ -1281,7 +1284,7 @@ public final class Clean extends Activity {
                             .toInstant()
                             .toEpochMilli()
                         + (i == 7 ? 86399999 : 0)
-                    : Long.parseLong(value) * (i < 2 ? 1 : 1000);
+                    : Math.multiplyExact(Long.parseLong(value), i < 2 ? 1_000_000L : 1000L);
             where += " AND " + fields[i / 2] + (i % 2 == 0 ? ">=" : "<=") + x;
           }
           filter = where;
@@ -1328,11 +1331,12 @@ public final class Clean extends Activity {
             String state = ok ? "זמין לקריאה" : "אינו זמין או שההרשאה פגה";
             ui.post(() -> available.setText(state));
           });
-      note(describe(c) + "\n" + s(c, "matches"));
-      if (num(c, "role") == 1) label("תיקיית ייחוס מוגנת", 17, MINT);
-      technical(
-          "כתובת הקובץ וחתימות התוכן",
-          u + "\nSHA-256\n" + s(c, "full") + "\nחתימת שמע\n" + s(c, "audio"));
+      note(s(c, "name") + "\n" + time(num(c, "duration")) + " · " + size(num(c, "bytes"))
+          + " · " + s(c, "format") + "\n" + location(s(c, "folder")));
+      if (num(c, "role") == 1) label("קובץ מוגן ממחיקה", 17, MINT);
+      String metadata = describe(c);
+      String hashes = u + "\nSHA-256\n" + s(c, "full") + "\nחתימת שמע\n" + s(c, "audio");
+      String matches = s(c, "matches");
       String k = s(c, "k");
       if (num(c, "removed") == 1) {
         note("הוסר");
@@ -1351,6 +1355,12 @@ public final class Clean extends Activity {
             refresh();
           });
       selection();
+      actionRow("כל פרטי הקובץ", "תגיות, תאריכים ואיכות", () -> go(() -> {
+        screen("מידע נוסף על הקובץ");
+        note(metadata);
+        technical("מנגנוני זיהוי", matches);
+        technical("כתובת הקובץ וחתימות התוכן", hashes);
+      }));
       button(
           "פתיחה בנגן חיצוני",
           () ->
@@ -1435,6 +1445,7 @@ public final class Clean extends Activity {
     long keep = best;
     String why = l.one("SELECT reason FROM groupset WHERE r=" + r + " AND engine=? AND g=?", en, g);
     boolean unified = en.equals("מאוחד");
+    String extendedLinks = "";
     if (ids.size() < 2) {
       note("הקבוצה כבר אינה זמינה");
       return;
@@ -1459,7 +1470,7 @@ public final class Clean extends Activity {
                   + r
                   + " AND f IN members GROUP BY engine,g HAVING count(*)>=2)",
               g);
-      String links =
+      extendedLinks =
           l.one(
               "WITH members AS (SELECT f FROM bundles WHERE r="
                   + r
@@ -1468,7 +1479,7 @@ public final class Clean extends Activity {
                   + r
                   + " AND a IN members AND b IN members AND kind IN ('פרטים','צליל')",
               g);
-      if (!links.isEmpty()) technical("התאמות בבדיקה המורחבת", links);
+
     } else if (en.equals("קטלוג"))
       note(
           "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
@@ -1516,6 +1527,7 @@ public final class Clean extends Activity {
     actionRow("הזיהוי אינו נכון", "סימון הקבצים כגרסאות שונות",
         () -> confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
     if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
+    if (!extendedLinks.isEmpty()) technical("התאמות בבדיקה המורחבת", extendedLinks);
   }
 
   void play(List<Long> ids) {
@@ -1677,7 +1689,9 @@ public final class Clean extends Activity {
               artists = new LinkedHashSet<>(CatalogDuplicateMatch.artistKeys(u, p));
           titles.retainAll(CatalogDuplicateMatch.titleKeys(v, q));
           artists.retainAll(CatalogDuplicateMatch.artistKeys(v, q));
-          note("כותרת · " + titles + "\nאמן · " + artists);
+          note("שם השיר: " + (titles.isEmpty() ? "לא נמצאו מפתחות משותפים" : "נמצאה התאמה בפרטים")
+              + "\nשם האמן: " + (artists.isEmpty() ? "לא נמצאו מפתחות משותפים" : "נמצאה התאמה בפרטים"));
+          technical("מפתחות השוואה", "כותרת · " + titles + "\nאמן · " + artists);
           note(
               result.automaticMatch()
                   ? "השוואת השמות והקרדיטים מצאה התאמה."
