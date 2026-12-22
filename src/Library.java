@@ -698,8 +698,8 @@ final class Library {
   }
 
   static boolean sameBytes(ContentResolver resolver, Uri a, Uri b) throws Exception {
-    try (InputStream x = resolver.openInputStream(a);
-        InputStream y = resolver.openInputStream(b)) {
+    try (InputStream x = new BufferedInputStream(resolver.openInputStream(a), 262144);
+        InputStream y = new BufferedInputStream(resolver.openInputStream(b), 262144)) {
       byte[] left = new byte[65536], right = new byte[65536];
       for (; ; ) {
         check();
@@ -711,7 +711,7 @@ final class Library {
           if (read < 0) return false;
           got += read;
         }
-        for (int i = 0; i < n; i++) if (left[i] != right[i]) return false;
+        if (!java.util.Arrays.equals(left, 0, n, right, 0, n)) return false;
       }
     }
   }
