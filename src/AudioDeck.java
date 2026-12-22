@@ -155,8 +155,8 @@ final class AudioDeck {
     if(compare) a.note("האזינו לאותו קטע בשני עותקים. מעבר לעותק אחר שומר את נקודת ההשמעה במידת האפשר.");
     else {
       FrameLayout art = new FrameLayout(a);
-      art.setBackground(a.bg(0xff203a3b));
-      int side=Math.min(a.dp(230),a.getResources().getDisplayMetrics().widthPixels-a.dp(60));
+      art.setBackground(a.bg(0xff18273c));
+      int side=Math.min(a.dp(200),Math.max(a.dp(96),a.getResources().getDisplayMetrics().widthPixels-a.dp(60)));
       FrameLayout.LayoutParams f=new FrameLayout.LayoutParams(side,side,Gravity.CENTER);
       art.addView(a.vinyl(),f);
       a.add(art);
@@ -194,7 +194,7 @@ final class AudioDeck {
       lp.setMargins(a.dp(9),a.dp(4),a.dp(9),a.dp(4));controls.addView(t,lp);
     }
     a.add(controls);
-    a.compactActions("↶ 10 שניות",()->jump(ids,-10000,compare),"10 שניות ↷",()->jump(ids,10000,compare));
+    a.compactActions("אחורה 10 שניות",()->jump(ids,-10000,compare),"קדימה 10 שניות",()->jump(ids,10000,compare));
     if(compare) {
       a.h("בחירת עותק להאזנה");
       for(int i=0;i<ids.size();i++){
