@@ -141,6 +141,12 @@ final class Library {
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
   final Set<String> ignoredKeys = new HashSet<>();
+  int discoveryBatch;
+
+  void flushDiscovery() {
+    if (discoveryBatch == 0) return;
+    try { db.setTransactionSuccessful(); } finally { discoveryBatch = 0; db.endTransaction(); }
+  }
 
   void event(String type, String detail) {
     sql("INSERT INTO events VALUES(?,?,?)", run, type, detail);
@@ -175,6 +181,8 @@ final class Library {
       if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
         role = 1;
     if (ignoredKeys.contains(k)) return;
+    if (discoveryBatch == 0) db.beginTransactionNonExclusive();
+    discoveryBatch++;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     sql(
@@ -195,6 +203,7 @@ final class Library {
         scope);
     if (role == 1) sql("UPDATE files SET role=1 WHERE r=? AND k=?", run, k);
     progress = "מחפשים מוזיקה במיקומים שבחרת · נמצאו " + (++seen) + " פריטים";
+    if (discoveryBatch >= 128) flushDiscovery();
   }
 
   void tree(Uri root, int role, boolean deep) throws Exception {
@@ -880,14 +889,17 @@ final class Library {
                 progress = "מחפשים קבצים · " + (i + 1) + " מתוך " + roots.length();
                 if (root.startsWith("media:")) media(root.substring(6));
                 else tree(Uri.parse(root), a.getInt(1), a.getInt(2) == 1);
+                flushDiscovery();
                 sql("UPDATE visits SET status='נסרק' WHERE r=? AND uri=?", run, root);
               } catch (InterruptedException e) {
                 throw e;
               } catch (Exception e) {
+                flushDiscovery();
                 sql("UPDATE visits SET status='נכשל' WHERE r=? AND uri=?", run, root);
                 event("תקלה", root + " " + e);
               }
             }
+            flushDiscovery();
             long discovery = SystemClock.elapsedRealtime();
             recordTime("גילוי", begin, seen);
             readFiles();
@@ -928,6 +940,7 @@ final class Library {
             event("תקלה", e.toString());
             sql("UPDATE runs SET state=? WHERE id=?", stop ? "בוטלה" : "נכשלה", id);
           } finally {
+            if (discoveryBatch != 0) { discoveryBatch = 0; db.endTransaction(); }
             if (lock.isHeld()) lock.release();
             busy = false;
           }
