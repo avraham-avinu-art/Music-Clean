@@ -17,7 +17,7 @@ import org.json.*;
 
 final class Library {
   static final String VERSION =
-      "b452aef85b022317f2082258eaa88ed3f61d177e / 26e430dca8c2 / c9df101c0219";
+      "aed7bb06a4e52234ab20d396cc19e645536141d6 / 26e430dca8c2 / c9df101c0219";
   static final ExecutorService worker = Executors.newSingleThreadExecutor();
   static volatile boolean busy, paused, stop;
   static volatile String progress = "";
@@ -69,6 +69,8 @@ final class Library {
     sql("CREATE TABLE IF NOT EXISTS decisions(a TEXT,b TEXT,value TEXT,PRIMARY KEY(a,b))");
     sql("CREATE TABLE IF NOT EXISTS ignored(k TEXT PRIMARY KEY)");
     sql("CREATE TABLE IF NOT EXISTS experiments(name TEXT PRIMARY KEY,delta INTEGER,norm INTEGER)");
+    Scope.schema(this);
+    Unified.schema(this);
     sql("UPDATE runs SET state='הופסקה' WHERE state='פעילה'");
   }
 
@@ -97,29 +99,6 @@ final class Library {
 
   static long num(Cursor c, String col) {
     return c.getLong(c.getColumnIndexOrThrow(col));
-  }
-
-  JSONArray roots() throws JSONException {
-    JSONArray a = new JSONArray();
-    try (Cursor c = query("SELECT * FROM roots ORDER BY role DESC,uri LIKE 'media:%',uri")) {
-      while (c.moveToNext())
-        a.put(new JSONArray().put(c.getString(0)).put(c.getInt(1)).put(c.getInt(2)));
-    }
-    return a;
-  }
-
-  void restore(JSONArray a) throws JSONException {
-    db.beginTransaction();
-    try {
-      sql("DELETE FROM roots");
-      for (int i = 0; i < a.length(); i++) {
-        JSONArray p = a.getJSONArray(i);
-        sql("INSERT INTO roots VALUES(?,?,?)", p.getString(0), p.getInt(1), p.getInt(2));
-      }
-      db.setTransactionSuccessful();
-    } finally {
-      db.endTransaction();
-    }
   }
 
   static String key(Uri u) {
@@ -156,6 +135,7 @@ final class Library {
   }
 
   long run;
+  volatile String runningConfig;
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
 
@@ -186,7 +166,7 @@ final class Library {
       folder = k.substring(0, Math.max(colon + 1, k.lastIndexOf('/')));
     }
     for (String x : exclusions) if (under(k, x)) return;
-    for (String x : protectedRoots) if (under(k, x)) role = 1;
+    for (String x : protectedRoots) if (under(k.toLowerCase(Locale.ROOT), x)) role = 1;
     if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
@@ -216,7 +196,8 @@ final class Library {
       DocumentFile d = DocumentFile.fromSingleUri(ctx, root);
       if (d == null || !d.canRead()) throw new IOException("אין הרשאה לקרוא את הקובץ");
       String id = key(root), n = d.getName();
-      if (n != null && audio(n, d.getType()))
+      if (n == null) throw new IOException("שם הקובץ אינו זמין");
+      if (audio(n, d.getType()))
         discover(
             root,
             n,
@@ -630,6 +611,7 @@ final class Library {
             if (index.inTransaction()) index.endTransaction();
           }
         }
+        if (mode == 2 || mode == 3) Unified.expand(this, store, settings, scope);
         if (catalog) {
           progress = "קיבוץ הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
@@ -731,6 +713,7 @@ final class Library {
   }
 
   void recordTime(String stage, long start, int n) {
+    sql("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?)", run, stage, n);
     sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
   }
 
@@ -787,6 +770,7 @@ final class Library {
     busy = true;
     stop = paused = false;
     run = id;
+    runningConfig = config;
     progress = "הכנה";
     worker.execute(
         () -> {
@@ -808,21 +792,38 @@ final class Library {
             protectedRoots.clear();
             seen = 0;
             sql("INSERT INTO runs VALUES(?,?,?,?,0,0,0)", id, "פעילה", config, VERSION);
+            if (mode == 5) sql("INSERT INTO refreshes VALUES(?)", run);
+            try (Cursor protections = query("SELECT uri FROM protected")) {
+              while (protections.moveToNext())
+                protectedRoots.add(
+                    key(Uri.parse(protections.getString(0))).toLowerCase(Locale.ROOT));
+            }
             for (int i = 0; i < roots.length(); i++) {
               JSONArray a = roots.getJSONArray(i);
               if (a.getInt(1) == 2) exclusions.add(key(Uri.parse(a.getString(0))));
-              if (a.getInt(1) == 1) protectedRoots.add(key(Uri.parse(a.getString(0))));
+              if (a.getInt(1) == 1) {
+                protectedRoots.add(key(Uri.parse(a.getString(0))).toLowerCase(Locale.ROOT));
+                sql("INSERT OR IGNORE INTO protected VALUES(?)", a.getString(0));
+              }
+              sql(
+                  "INSERT INTO visits VALUES(?,?,?)",
+                  run,
+                  a.getString(0),
+                  a.getInt(1) == 2 ? "הוחרג" : "ממתין");
             }
             for (int i = 0; i < roots.length(); i++) {
               JSONArray a = roots.getJSONArray(i);
               String root = a.getString(0);
               try {
                 if (a.getInt(1) == 2) continue;
+                progress = "מחפשים קבצים · " + (i + 1) + " מתוך " + roots.length();
                 if (root.startsWith("media:")) media(root.substring(6));
                 else tree(Uri.parse(root), a.getInt(1), a.getInt(2) == 1);
+                sql("UPDATE visits SET status='נסרק' WHERE r=? AND uri=?", run, root);
               } catch (InterruptedException e) {
                 throw e;
               } catch (Exception e) {
+                sql("UPDATE visits SET status='נכשל' WHERE r=? AND uri=?", run, root);
                 event("תקלה", root + " " + e);
               }
             }
@@ -839,10 +840,18 @@ final class Library {
                     + " · ללא שינוי: "
                     + cached);
             long t = SystemClock.elapsedRealtime();
-            identify();
+            if (mode != 5) identify();
             recordTime("זיהוי", t, seen);
             long verifyStart = SystemClock.elapsedRealtime();
-            verifyBinary();
+            if (mode != 5) {
+              verifyBinary();
+              check();
+              progress = "מסכמים את התוצאות";
+              Unified.build(this, run);
+            } else {
+              check();
+              Scope.publish(this, run);
+            }
             recordTime("אימות בתים", verifyStart, seen);
             check();
             Runtime rt = Runtime.getRuntime();

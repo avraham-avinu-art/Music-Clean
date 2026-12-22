@@ -13,3 +13,16 @@ import java.util.function.BooleanSupplier;
 import android.media.MediaMetadataRetriever;
 final class DescriptorTags {
 '''+extract+'}\n')
+# Keep the original class intact. This separate pass continues past a hit in
+# the same ordered candidate loops and emits the same accepted Match objects.
+import re
+d=pathlib.Path("engine/DuplicateDetector.java").read_text().replace("DuplicateDetector","DescriptorMatches")
+d=d.replace("public final class DescriptorMatches {","""final class DescriptorMatches {
+    java.util.function.Consumer<Match> emit;
+    java.util.function.Consumer<String> examinedRef;
+""")
+d,n=re.subn(r'return new Match\(ref,([^;]+)\);',r'emit.accept(new Match(ref,\1));',d)
+assert n==2
+d=d.replace(" Evidence c"," DuplicateDetector.Evidence c").replace("valid(Evidence candidate)","valid(DuplicateDetector.Evidence candidate)")
+d=d.replace('if (!examined.add(ref)) continue;', 'if (!examined.add(ref)) continue; examinedRef.accept(ref);')
+(out/'DescriptorMatches.java').write_text(d)

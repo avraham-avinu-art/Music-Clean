@@ -38,7 +38,7 @@ final class Removal {
   }
 
   static boolean protectedPath(Library l, String k) throws Exception {
-    try (Cursor roots = l.query("SELECT uri FROM roots WHERE role<>0")) {
+    try (Cursor roots = l.query("SELECT uri FROM protected")) {
       while (roots.moveToNext()) if (matchesRoot(k, roots.getString(0))) return true;
     }
     try (Cursor sets = l.query("SELECT data FROM sets")) {
@@ -85,10 +85,8 @@ final class Removal {
               null,
               null,
               null)) {
-        if (a == null
-            || !a.moveToFirst()
-            || !l.ctx.getPackageName().equals(a.getString(0))
-            || a.getInt(6) != 0) return false;
+        if (a == null || !a.moveToFirst() || a.getInt(6) != 0) return false;
+
         String volume = a.getString(5);
         String path =
             "com.android.externalstorage.documents/"
@@ -216,6 +214,64 @@ final class Removal {
     if (!s(c, "full").equals(l.digest(result).fullSha256) || !sameBytes(l.resolver, src, result))
       throw new IOException("העותק לא אומת");
     return result;
+  }
+
+  boolean trash;
+
+  android.app.PendingIntent request(boolean trash) throws Exception {
+    dryRun();
+    List<Uri> uris = new ArrayList<>();
+    for (long id : ids)
+      try (Cursor c = row(id)) {
+        Uri u = Uri.parse(s(c, "uri"));
+        if (!media(u)) throw new IOException("בחרו קובצי מדיה בלבד");
+        uris.add(u);
+      }
+    this.trash = trash;
+    android.app.PendingIntent request =
+        trash
+            ? android.provider.MediaStore.createTrashRequest(l.resolver, uris, true)
+            : android.provider.MediaStore.createDeleteRequest(l.resolver, uris);
+    consumed = true;
+    return request;
+  }
+
+  void reconcile() {
+    for (long id : ids) {
+      try (Cursor c = row(id)) {
+        Uri u = Uri.parse(s(c, "uri"));
+        android.os.Bundle options = new android.os.Bundle();
+        options.putInt(
+            android.provider.MediaStore.QUERY_ARG_MATCH_TRASHED,
+            android.provider.MediaStore.MATCH_INCLUDE);
+        try (Cursor status = l.resolver.query(u, new String[] {"is_trashed"}, options, null)) {
+          if (status == null
+              || !android.provider.MediaStore.getExternalVolumeNames(l.ctx)
+                  .contains(u.getPathSegments().get(0))) throw new IOException("אין חיבור");
+          boolean exists = status.moveToFirst();
+          if (trash ? (!exists || status.getInt(0) != 1) : exists)
+            throw new IOException("לא ניתן לאמת את הפעולה");
+        }
+        l.db.beginTransaction();
+        try {
+          l.sql("UPDATE files SET removed=1 WHERE k=? AND full=?", s(c, "k"), s(c, "full"));
+          l.sql(
+              "INSERT INTO events VALUES(?,?,?)", scan, trash ? "סל מחזור" : "מחיקה", u.toString());
+          l.db.setTransactionSuccessful();
+          completed++;
+        } finally {
+          l.db.endTransaction();
+        }
+      } catch (Exception e) {
+        errors.add(id + " " + e);
+        l.sql("INSERT INTO events VALUES(?,?,?)", scan, "תקלה", id + " " + e);
+      }
+    }
+    try {
+      Unified.build(l, scan);
+    } catch (Exception e) {
+      l.sql("INSERT INTO events VALUES(?,?,?)", scan, "תקלה", "יש לרענן את התוצאות");
+    }
   }
 
   synchronized void commit(boolean confirmed) throws Exception {

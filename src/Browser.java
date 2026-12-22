@@ -1,0 +1,559 @@
+package com.musicupdater.app;
+
+import static com.musicupdater.app.Clean.*;
+import static com.musicupdater.app.Library.*;
+
+import android.database.Cursor;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+
+final class Browser extends BaseAdapter {
+  static final ExecutorService io = Executors.newFixedThreadPool(2);
+
+  static class State {
+    String term = "", field = "", value = "";
+    int top, y, order, level = -1;
+    boolean down;
+    long run;
+
+    void reset() {
+      top = y = 0;
+    }
+  }
+
+  final Clean a;
+  final Library l;
+  final State st;
+  final long run;
+  final boolean library, groups;
+  final ListView list;
+  int serial, count;
+  String sql;
+  String[] args;
+  TextView counter;
+  Runnable search;
+  static final int PAGE = 48;
+
+  static String reason(int level) {
+    return new String[] {"קבצים זהים", "שמע זהה לפי חתימת התוכן", "שירים דומים · כדאי לבדוק"}
+        [level];
+  }
+
+  static final class Item {
+    long id, r;
+    String top, bottom, extra;
+    boolean unavailable;
+  }
+
+  final android.util.LruCache<Integer, List<Item>> cache = new android.util.LruCache<>(6);
+  final Set<Integer> pending = new HashSet<>();
+
+  Browser(Clean a, State st, boolean library, boolean groups) {
+    this.a = a;
+    this.l = a.l;
+    this.st = st;
+    this.library = library;
+    this.groups = groups;
+    this.run = a.r;
+    list = new ListView(a);
+  }
+
+  void remember() {
+    if (list.getChildCount() > 0) {
+      st.top = list.getFirstVisiblePosition();
+      st.y = list.getChildAt(0).getTop();
+    }
+  }
+
+  TextView chip(String text, Runnable action) {
+    TextView b = a.text(text, 15, MINT, a.medium);
+    b.setBackground(a.surface(PANEL));
+    b.setMinHeight(a.dp(48));
+    b.setOnClickListener(v -> action.run());
+    return b;
+  }
+
+  void show() {
+    a.screen(groups ? "כפילויות" : library ? "ספריית המוזיקה" : "קובצי הסריקה");
+    a.browser = this;
+    if (!library && st.run != run) {
+      st.run = run;
+      st.reset();
+    }
+    a.selectScope(library ? -1 : run);
+    if (groups) {
+      a.totals();
+      a.button(
+          "מיקומי הסריקה · " + a.date(run),
+          () ->
+              a.go(
+                  () -> {
+                    a.screen("מיקומי הסריקה");
+                    a.note(Scope.places(a.run("config")));
+                  }));
+      a.button(
+          "התאמות נוספות לבדיקה",
+          () -> {
+            a.offset = 0;
+            a.go(a::related);
+          });
+    }
+    if (library) {
+      LinearLayout actions = a.row();
+      a.equal(actions, chip("מיקומי הספרייה", () -> a.safely(a::editLibrary)));
+      a.equal(
+          actions,
+          chip(
+              "רענון",
+              () ->
+                  a.safely(
+                      () -> {
+                        Scope scope = Scope.library(l);
+                        if (scope.entries.isEmpty()) {
+                          a.editLibrary();
+                          return;
+                        }
+                        scope.mode = 5;
+                        a.start(scope.snapshot());
+                      })));
+      a.add(actions);
+    }
+    LinearLayout line = a.row();
+    EditText input = a.field("חיפוש שיר, אמן או תיקייה", st.term);
+    a.page.removeView(input);
+    a.equal(line, input);
+    TextView clear = chip("×", () -> input.setText(""));
+    clear.setContentDescription("ניקוי החיפוש");
+    line.addView(clear, a.dp(48), a.dp(48));
+    a.add(line);
+    LinearLayout bar = a.row();
+    a.equal(
+        bar,
+        chip(
+            groups ? "מיון" : labels[a.sort],
+            () -> {
+              if (groups)
+                a.choose(
+                    "מיון לפי",
+                    new String[] {
+                      "שם השיר", "אמן", "מספר עותקים", "נפח לפינוי", "סוג התאמה", "נפח הקבוצה"
+                    },
+                    i -> {
+                      st.order = i;
+                      st.reset();
+                      query(false);
+                    });
+              else
+                a.choose(
+                    "תצוגה לפי",
+                    labels,
+                    i -> {
+                      a.sort = i;
+                      st.reset();
+                      a.refresh();
+                    });
+            }));
+    TextView direction = chip(st.down ? "יורד ↓" : "עולה ↑", () -> {});
+    direction.setOnClickListener(
+        v -> {
+          st.down = !st.down;
+          direction.setText(st.down ? "יורד ↓" : "עולה ↑");
+          query(false);
+        });
+    a.equal(bar, direction);
+    a.equal(
+        bar,
+        chip(
+            st.field.isEmpty() && st.level < 0 && a.filter.isEmpty() ? "סינון" : "סינון ✓",
+            this::filter));
+    a.add(bar);
+    a.selection();
+    counter = a.label("טוען…", 14, SOFT);
+    a.scroll.removeView(a.page);
+    a.rootBox.removeView(a.scroll);
+    a.page.setPadding(a.page.getPaddingLeft(), 0, a.page.getPaddingRight(), a.dp(4));
+    list.setDividerHeight(1);
+    list.addHeaderView(a.page, null, false);
+    list.setAdapter(this);
+    list.setItemsCanFocus(true);
+    list.setOnItemClickListener(
+        (parent, view, index, id) -> {
+          if (index > 0) open(index - 1);
+        });
+    list.setOnItemLongClickListener(
+        (parent, v, i, id) -> {
+          if (i > 0 && !groups) menu(getItem(i - 1));
+          return true;
+        });
+    a.rootBox.addView(list, 1, new LinearLayout.LayoutParams(-1, 0, 1));
+    input.addTextChangedListener(
+        new TextWatcher() {
+          public void beforeTextChanged(CharSequence s, int start, int before, int after) {}
+
+          public void afterTextChanged(Editable e) {}
+
+          public void onTextChanged(CharSequence s, int start, int before, int after) {
+            st.term = s.toString();
+            if (search != null) a.ui.removeCallbacks(search);
+            serial++;
+            search =
+                () -> {
+                  if (a.browser == Browser.this) query(false);
+                };
+            a.ui.postDelayed(search, 180);
+          }
+        });
+    query(true);
+  }
+
+  void filter() {
+    if (groups) {
+      a.choose(
+          "סוג התאמה",
+          new String[] {"כל הקבוצות", "קבצים זהים", "שמע זהה לפי חתימה", "לבדיקה"},
+          i -> {
+            st.level = i - 1;
+            query(false);
+          });
+      return;
+    }
+    a.choose(
+        "סינון ותצוגה",
+        new String[] {
+          "אמן",
+          "אלבום",
+          "תיקייה",
+          "אחסון",
+          "פורמט",
+          "רק כפילויות",
+          "טווח תאריכים, גודל ומשך",
+          a.detail ? "תצוגה קומפקטית" : "תצוגה מפורטת",
+          "איפוס מסננים"
+        },
+        i -> {
+          if (i == 6) {
+            a.go(a::filters);
+            return;
+          }
+          if (i == 7) {
+            a.detail = !a.detail;
+            query(true);
+            return;
+          }
+          if (i == 8) {
+            st.field = st.value = a.format = a.folder = a.volume = a.engine = a.filter = "";
+            query(false);
+            return;
+          }
+          if (i == 5) {
+            st.field = "matches";
+            query(false);
+            return;
+          }
+          String field = new String[] {"artist", "album", "folder", "volume", "format"}[i];
+          io.execute(
+              () -> {
+                ArrayList<String> values = new ArrayList<>();
+                try (Cursor c =
+                    l.query(
+                        "SELECT DISTINCT "
+                            + field
+                            + " FROM files WHERE "
+                            + base()
+                            + " AND "
+                            + field
+                            + "<>'' ORDER BY 1")) {
+                  while (c.moveToNext()) values.add(c.getString(0));
+                }
+                a.ui.post(
+                    () -> {
+                      if (a.browser != this) return;
+                      if (values.isEmpty()) {
+                        a.toast("אין ערכים זמינים");
+                        return;
+                      }
+                      a.choose(
+                          "בחירת ערך",
+                          values.stream().map(a::location).toArray(String[]::new),
+                          k -> {
+                            st.field = field;
+                            st.value = values.get(k);
+                            query(false);
+                          });
+                    });
+              });
+        });
+  }
+
+  String base() {
+    return library ? "removed=0 AND id IN(SELECT f FROM collection)" : "r=" + run;
+  }
+
+  void query(boolean restore) {
+    int token = ++serial;
+    String term = st.term.trim();
+    if (!restore) {
+      st.reset();
+      list.setSelection(0);
+    }
+    pending.clear();
+    cache.evictAll();
+    count = 0;
+    notifyDataSetChanged();
+    String order =
+        groups
+            ? new String[] {"title", "artist", "n", "free", "level", "total"}[st.order]
+            : orders[a.sort];
+    String direction = st.down ? " DESC" : " ASC";
+    String search =
+        groups
+            ? "SELECT *,g id,r AS scan FROM summary WHERE r="
+                + run
+                + (st.level >= 0 ? " AND level=" + st.level : "")
+                + " AND EXISTS(SELECT 1 FROM bundles b JOIN files x ON x.id=b.f WHERE b.r=summary.r"
+                + " AND b.g=summary.g AND (x.search LIKE ? OR x.search LIKE ? OR x.name LIKE ?))"
+            : "SELECT * FROM (SELECT *,coalesce((SELECT group_concat(DISTINCT engine) FROM groupset"
+                  + " WHERE f=files.id),'') matches,coalesce((SELECT available FROM collection"
+                  + " WHERE f=files.id),1) online FROM files WHERE "
+                + base()
+                + ") WHERE (search LIKE ? OR search LIKE ? OR name LIKE ?) AND format LIKE ? AND"
+                + " folder LIKE ? AND volume LIKE ? AND matches LIKE ? "
+                + a.filter
+                + (st.field.isEmpty()
+                    ? ""
+                    : st.field.equals("matches") ? " AND matches<>''" : " AND " + st.field + "=?");
+    List<String> bind =
+        new ArrayList<>(Arrays.asList("%" + term + "%", "%" + term + "%", "%" + term + "%"));
+    if (!groups) {
+      for (String s : new String[] {a.format, a.folder, a.volume, a.engine})
+        bind.add("%" + s + "%");
+      if (!st.field.isEmpty() && !st.field.equals("matches")) bind.add(st.value);
+    }
+    io.execute(
+        () -> {
+          String normalized = MusicIdentity.normalize(term);
+          if (!normalized.isEmpty()) bind.set(1, "%" + normalized + "%");
+          String[] params = bind.toArray(new String[0]);
+          try {
+            int n = Integer.parseInt(l.one("SELECT count(*) FROM (" + search + ")", params));
+            a.ui.post(
+                () -> {
+                  if (a.browser != this || token != serial) return;
+                  count = n;
+                  sql = search + " ORDER BY " + order + direction + ",id";
+                  args = params;
+                  counter.setText(
+                      n == 0
+                          ? (groups ? "לא נמצאו קבוצות מתאימות" : "לא נמצאו שירים")
+                          : (n + " תוצאות")
+                              + (st.field.isEmpty()
+                                  ? ""
+                                  : st.field.equals("matches")
+                                      ? " · כפילויות"
+                                      : " · " + a.location(st.value)));
+                  notifyDataSetChanged();
+                  if (restore && st.top > 0) list.setSelectionFromTop(Math.min(st.top, n), st.y);
+                });
+          } catch (Exception e) {
+            a.ui.post(() -> counter.setText("החיפוש נכשל. נסו לאפס את המסננים."));
+          }
+        });
+  }
+
+  public int getCount() {
+    return count;
+  }
+
+  public long getItemId(int pos) {
+    return pos;
+  }
+
+  public Item getItem(int pos) {
+    int page = pos / PAGE;
+    List<Item> data = cache.get(page);
+    if (data != null) return pos % PAGE < data.size() ? data.get(pos % PAGE) : null;
+    if (pending.add(page)) {
+      int token = serial;
+      String q = sql;
+      String[] params = args;
+      io.execute(
+          () -> {
+            List<Item> items = new ArrayList<>();
+            try (Cursor c = l.query(q + " LIMIT " + PAGE + " OFFSET " + page * PAGE, params)) {
+              while (c.moveToNext()) {
+                Item t = new Item();
+                t.id = num(c, "id");
+                t.r = num(c, "r");
+                if (groups) {
+                  t.top =
+                      s(c, "title")
+                          + (s(c, "artist").isEmpty() || s(c, "title").contains(s(c, "artist"))
+                              ? ""
+                              : " · " + s(c, "artist"));
+                  t.bottom =
+                      reason(c.getInt(c.getColumnIndexOrThrow("level")))
+                          + " · "
+                          + s(c, "n")
+                          + " קבצים";
+                  t.extra = num(c, "free") > 0 ? "עד " + a.size(num(c, "free")) : "";
+                } else {
+                  t.top = a.caption(c);
+                  t.unavailable = num(c, "online") == 0 || num(c, "removed") != 0;
+                  t.bottom =
+                      (t.unavailable ? "לא זמין · " : "")
+                          + (num(c, "role") == 1 ? "מוגן · " : "")
+                          + a.time(num(c, "duration"))
+                          + " · "
+                          + a.size(num(c, "bytes"))
+                          + (s(c, "matches").isEmpty() ? "" : " · כפילות");
+                  t.extra =
+                      a.detail
+                          ? a.describe(c)
+                          : a.sort == 4 || a.sort == 13
+                              ? a.date(num(c, orders[a.sort]))
+                              : a.sort == 9
+                                  ? a.location(s(c, "folder"))
+                                  : a.sort == 10
+                                      ? a.volumeName(s(c, "volume"))
+                                      : a.sort == 3 ? s(c, "album") : "";
+                }
+                items.add(t);
+              }
+            }
+            a.ui.post(
+                () -> {
+                  if (a.browser != this || token != serial) return;
+                  cache.put(page, items);
+                  pending.remove(page);
+                  notifyDataSetChanged();
+                });
+          });
+    }
+    return null;
+  }
+
+  void open(int pos) {
+    Item t = getItem(pos);
+    if (t == null) return;
+    if (groups) a.go(() -> a.groupPage("מאוחד", "" + t.id));
+    else a.go(() -> a.file(t.id));
+  }
+
+  void menu(Item t) {
+    if (t == null) return;
+    a.choose(
+        t.top,
+        new String[] {
+          "פרטי הקובץ",
+          a.picks.contains(t.id) ? "ביטול הבחירה" : "בחירה להשוואה או לניהול",
+          "בדיקת מחיקה והעברה",
+          "הצגת עותקים",
+          "פתיחת מיקום"
+        },
+        i -> {
+          if (i == 0) a.go(() -> a.file(t.id));
+          if (i == 1) {
+            if (!a.picks.add(t.id)) a.picks.remove(t.id);
+            a.refresh();
+          }
+          if (i == 2) {
+            a.picks.clear();
+            a.picks.add(t.id);
+            a.go(a::management);
+          }
+          if (i == 3) {
+            String g =
+                l.one(
+                    "SELECT g FROM bundles b JOIN files x ON b.f=x.id JOIN files y ON x.k=y.k AND"
+                        + " x.full=y.full WHERE y.id="
+                        + t.id
+                        + " AND b.r="
+                        + run);
+            if (g.isEmpty()) a.toast("אין עותקים בסריקה שנבחרה");
+            else {
+              a.selectScope(run);
+              a.go(() -> a.groupPage("מאוחד", g));
+            }
+          }
+          if (i == 4)
+            a.safely(
+                () ->
+                    a.startActivity(
+                        new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                            .setType("audio/*")
+                            .putExtra(
+                                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                                android.net.Uri.parse(
+                                    l.one("SELECT uri FROM files WHERE id=" + t.id)))));
+        });
+  }
+
+  public View getView(int pos, View old, ViewGroup parent) {
+    LinearLayout row = (LinearLayout) old;
+    if (row == null) {
+      row = a.row();
+      int pad =
+          Math.max(a.dp(12), (a.getResources().getDisplayMetrics().widthPixels - a.dp(720)) / 2);
+      row.setPadding(pad, a.dp(10), pad, a.dp(10));
+      TextView play = chip(groups ? "♫" : "▶", () -> {});
+      row.addView(play, a.dp(48), a.dp(48));
+      LinearLayout body = a.row();
+      body.setOrientation(LinearLayout.VERTICAL);
+      body.setPadding(a.dp(10), 0, a.dp(10), 0);
+      for (int i = 0; i < 3; i++) {
+        TextView t =
+            a.text(
+                "",
+                i == 0 ? 17 : 14,
+                i == 0 ? INK : i == 1 ? SOFT : MINT,
+                i == 0 ? a.medium : a.regular);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        t.setGravity(Gravity.START);
+        if (i == 0) {
+          t.setMaxLines(2);
+          t.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        body.addView(t, -1, -2);
+      }
+      a.equal(row, body);
+      row.addView(chip(groups ? "←" : "⋮", () -> {}), a.dp(48), a.dp(48));
+    }
+    Item t = getItem(pos);
+    LinearLayout body = (LinearLayout) row.getChildAt(1);
+    ((TextView) body.getChildAt(0))
+        .setText(t == null ? "…" : (!groups && a.picks.contains(t.id) ? "✓ " : "") + t.top);
+    ((TextView) body.getChildAt(1)).setText(t == null ? "" : t.bottom);
+    ((TextView) body.getChildAt(2)).setText(t == null ? "" : t.extra);
+    body.getChildAt(2).setVisibility(t == null || t.extra.isEmpty() ? View.GONE : View.VISIBLE);
+    row.setOnClickListener(v -> open(pos));
+    row.setOnLongClickListener(
+        v -> {
+          if (!groups) menu(t);
+          return true;
+        });
+    View play = row.getChildAt(0);
+    play.setContentDescription(groups ? "פתיחת קבוצה" : "השמעה");
+    play.setEnabled(t != null && !t.unavailable);
+    play.setOnClickListener(
+        v -> {
+          if (groups) open(pos);
+          else if (t != null) {
+            List<Long> ids = new ArrayList<>();
+            for (Item x : cache.get(pos / PAGE)) ids.add(x.id);
+            a.deck.start(ids, pos % PAGE, false);
+          }
+        });
+    row.getChildAt(2).setContentDescription(groups ? "פרטי הקבוצה" : "פעולות");
+    row.getChildAt(2)
+        .setOnClickListener(
+            v -> {
+              if (groups) open(pos);
+              else menu(t);
+            });
+    return row;
+  }
+}

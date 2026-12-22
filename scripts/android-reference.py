@@ -7,7 +7,7 @@ package='com.musicupdater.app'
 prefix=Path('app/src')
 j=Path('java/com/musicupdater/app')
 if up:
-    assert subprocess.check_output(['git','-C',up,'rev-parse','HEAD'],text=True).strip()=='b452aef85b022317f2082258eaa88ed3f61d177e'
+    assert subprocess.check_output(['git','-C',up,'rev-parse','HEAD'],text=True).strip()=='aed7bb06a4e52234ab20d396cc19e645536141d6'
     subprocess.run(['python3',up/'app/src/main/text/generate.py','--web-output',out/'web','--java-output',out/'gen'],check=True)
 for name in [package,'org.musicclean.oracle']:
     target=out/'sources'/name

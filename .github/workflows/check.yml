@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: avraham-avinu-art/Music-Updater
-          ref: b452aef85b022317f2082258eaa88ed3f61d177e
+          ref: aed7bb06a4e52234ab20d396cc19e645536141d6
           path: build/upstream
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -35,15 +35,17 @@ jobs:
       fail-fast: false
       matrix:
         api: [30, 35]
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: avraham-avinu-art/Music-Updater
-          ref: b452aef85b022317f2082258eaa88ed3f61d177e
+          ref: aed7bb06a4e52234ab20d396cc19e645536141d6
           path: build/upstream
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -51,7 +53,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: bash scripts/setup.sh && bash scripts/build.sh
+      - run: bash scripts/setup.sh && bash scripts/build.sh && bash scripts/upgrade.sh
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:

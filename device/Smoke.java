@@ -99,6 +99,100 @@ public class Smoke extends Instrumentation {
     }
   }
 
+  String root(String name) {
+    return "content://org.musicclean.fixtures/tree/" + name;
+  }
+
+  long scan(Library l, String cfg, int n) throws Exception {
+    long id = l.nextScanId();
+    l.start(id, cfg);
+    while (Library.busy) Thread.sleep(30);
+    require(
+        l.count("files WHERE r=" + id) == n
+            && "הסתיימה".equals(l.one("SELECT state FROM runs WHERE id=" + id)),
+        "scope "
+            + cfg
+            + " "
+            + l.one("SELECT group_concat(detail) FROM events WHERE r=" + id + " AND kind='תקלה'"));
+    require(
+        l.count("groupset g JOIN files f ON f.id=g.f WHERE g.r=" + id + " AND f.r<>g.r") == 0,
+        "foreign membership");
+    return id;
+  }
+
+  void scopes(Library l, Bundle report) throws Exception {
+    require(
+        l.count("roots") == 0
+            && l.count("known") == 1
+            && l.count("permanent") == 0
+            && l.count("decisions WHERE a='prior-a'") == 1
+            && l.count("runs WHERE id=1") == 1
+            && l.prefs.getString("prefer", "").equals("primary"),
+        "upgrade data");
+    l.sql("DELETE FROM decisions WHERE a='prior-a'");
+    report.putString(
+        "upgrade",
+        "0.2.0 to 0.3.0 preserved history, preference and decision, migrated old roots without"
+            + " selection");
+    Scope first = new Scope();
+    first.mode = 4;
+    first.add(root("A"));
+    String snapshot = first.snapshot();
+    long a = scan(l, snapshot, 3);
+    Scope second = new Scope();
+    require(second.entries.isEmpty(), "stale draft");
+    second.mode = 4;
+    second.add(root("B"));
+    String bcfg = second.snapshot();
+    long b = scan(l, bcfg, 5);
+    require(l.count("files WHERE r=" + b + " AND name LIKE 'A-%'") == 0, "stale A");
+    require(l.count("summary WHERE r=" + b + " AND n=5 AND extra=4") == 1, "unified copies");
+    blocked(
+        () ->
+            new Removal(
+                    l,
+                    b,
+                    Collections.singletonList(
+                        Long.parseLong(l.one("SELECT min(id) FROM files WHERE r=" + a))),
+                    null)
+                .dryRun(),
+        "wrong run");
+    second.add(root("A"));
+    second.add(root("A"));
+    second.saveLibrary(l);
+    second.mode = 5;
+    long lib = scan(l, second.snapshot(), 8);
+    require(
+        l.count("collection") == 8 && l.count("groupset WHERE r=" + lib) == 0,
+        "independent library");
+    second.mode = 4;
+    l.sql("INSERT OR REPLACE INTO sets VALUES('AB',?)", second.list().toString());
+    second.entries.clear();
+    require(second.list().length() == 0, "clear");
+    second.load(new org.json.JSONArray(l.one("SELECT data FROM sets WHERE name='AB'")));
+    require(second.list().length() == 2, "explicit set");
+    long ab = l.nextScanId();
+    l.start(ab, second.snapshot());
+    second.entries.clear();
+    while (Library.busy) Thread.sleep(40);
+    require(
+        l.count("files WHERE r=" + ab) == 8 && l.count("summary WHERE r=" + ab + " AND n=8") == 1,
+        "live mutation");
+    scan(l, l.one("SELECT config FROM runs WHERE id=" + a), 3);
+    require(l.count("collection") == 8, "partial erased library");
+    second.add(root("C"));
+    long c = scan(l, second.snapshot(), 10);
+    require(l.count("summary WHERE r=" + c + " AND n=10") == 1, "10 copies");
+    second.entries.clear();
+    second.add(root("D"));
+    long d = scan(l, second.snapshot(), 100);
+    require(l.count("summary WHERE r=" + d + " AND n=100 AND extra=99") == 1, "100 copies");
+    report.putString(
+        "scope",
+        "A=3 B=5 AB=8 library=8 repeat=3 C=10 dense=100; no foreign results; stages_ms="
+            + l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + d));
+  }
+
   String signatures(Library l, long id) {
     return l.one(
         "SELECT group_concat(v) FROM (SELECT engine||':'||name||':'||full||':'||audio AS v FROM"
@@ -188,6 +282,8 @@ public class Smoke extends Instrumentation {
       report.putString(
           "parity", "9 + 9 device tests and exact trace equality, length " + actual.length());
       Library l = Library.get(context);
+      checkpoint("scopes");
+      scopes(l, report);
       checkpoint("fixtures");
       long seed = System.currentTimeMillis();
       for (String sample : new String[] {"one", "one", "retag", "other", "broken"}) {
@@ -326,6 +422,55 @@ public class Smoke extends Instrumentation {
       runOnMainSync(() -> a.go(a::groupsPage));
       checkpoint("groups");
       capture(a, "results");
+      runOnMainSync(() -> a.go(a::libraryPage));
+      capture(a, "library");
+      runOnMainSync(() -> a.go(() -> a.file(ids.get(0))));
+      capture(a, "details");
+      runOnMainSync(() -> a.go(a::settings));
+      capture(a, "settings");
+      runOnMainSync(() -> a.go(a::lab));
+      capture(a, "lab");
+      runOnMainSync(() -> a.go(a::reports));
+      capture(a, "reports");
+      runOnMainSync(() -> a.go(a::filters));
+      capture(a, "filters");
+      runOnMainSync(() -> a.go(a::history));
+      capture(a, "history");
+      runOnMainSync(
+          () -> {
+            a.fresh();
+            require(a.wizard.scope.entries.isEmpty(), "inherited selection");
+            a.wizard.add(root("B"));
+            a.refresh();
+          });
+      capture(a, "wizard");
+      runOnMainSync(
+          () -> {
+            a.fresh();
+            require(a.wizard.scope.entries.isEmpty(), "wizard contamination");
+            a.go(
+                () ->
+                    a.groupPage(
+                        "מאוחד",
+                        l.one(
+                            "SELECT g FROM summary WHERE r=" + again + " ORDER BY level LIMIT 1")));
+          });
+      capture(a, "group");
+      runOnMainSync(
+          () -> {
+            a.go(() -> a.play(ids.subList(0, 2)));
+            a.deck.start(ids, 0, false);
+          });
+      capture(a, "player");
+      runOnMainSync(
+          () -> {
+            require(a.deck.ready, "audio did not prepare");
+            a.deck.close();
+            a.home();
+          });
+      Backup.restore(a, Backup.backup(l));
+      require(new Scope().entries.isEmpty(), "restore contaminated selection");
+
       waitForIdleSync();
       runOnMainSync(
           () -> {

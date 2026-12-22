@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.musicclean.smoke">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
  <instrumentation android:name="com.musicupdater.app.Smoke" android:targetPackage="org.musicclean.local"/>
- <application android:hasCode="true"/>
+ <instrumentation android:name="com.musicupdater.app.Legacy" android:targetPackage="org.musicclean.local"/>
+ <application android:hasCode="true"><provider android:name="com.musicupdater.app.Fixtures" android:authorities="org.musicclean.fixtures" android:exported="true"/></application>
 </manifest>

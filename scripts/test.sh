@@ -18,7 +18,7 @@ run(){
 run clean resources engine/*.java tests/*.java
 if [[ -n ${UPSTREAM:-} ]]; then
  u=$(realpath "$UPSTREAM")
- test "$(git -C "$u" rev-parse HEAD)" = b452aef85b022317f2082258eaa88ed3f61d177e
+ test "$(git -C "$u" rev-parse HEAD)" = aed7bb06a4e52234ab20d396cc19e645536141d6
  g=$(mktemp -d build/ref.XXXXXX)
  python3 "$u/scripts/catalog-review-policy.py" --resource-output "$g/rules"
  python3 "$u/app/src/main/text/generate.py" --web-output "$g/web" --java-output "$g/gen"
