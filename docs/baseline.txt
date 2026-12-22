@@ -1,0 +1,335 @@
+b452aef Merge pull request #67 from avraham-avinu-art/codex/stable-recording-groups
+16f1960 Integrate 1.0.186 with recording continuity and bind 1.0.187 to the released memberships
+1f08189 Merge pull request #68 from avraham-avinu-art/codex/screens-from-184
+0e0c4c4 Supply layout parameters for repeated offscreen label measurements on Android
+56381df Exercise the exact three filter terms on a 480x640 screen and check RTL spacing
+a8d89ae Route albums by verified source and track selection, measure sort labels on Android and test expanded RTL filters
+8566e87 Open primary storage directly, place folder actions below the list and retain the two original settings layouts
+570105e Use one folder action with a shared two-way permission dialog, keeping the selected name below
+faa3314 Preserve original text alignment and assert date padding and centered quota fields
+f87f6cb Keep the original RTL sort row with a slightly smaller fixed field for all ten choices
+c712e6a Retain original labels and active schedule copy, clarify disabled state and date rules
+1f5d8e6 Check first-key deletion, whole-word search and automatic scheduling across the native screens
+f844464 Rework search, scheduling, quotas and storage using the original native controls
+f9598f8 Restore the complete 1.0.184 tree before revisiting screenshot requests
+d4ebc54 Preserve recording memberships across positive reviews and reconcile previously split recordings
+553f3e5 Verify legacy private storage retirement and retained schedule preferences on upgrade
+aadc271 Merge pull request #66 from avraham-avinu-art/codex/music-updater-search-scheduling
+80f5eda Use in-app destination picker with a system link and retire private save targets
+20f444d Use direct search mode contrast, clarify date gaps and fit folder lists to their content
+1a9a038 Tighten catalog search and coverage, align automatic updates, storage and Hebrew controls
+ae5e94b Advance preview to 1.0.184 (185) for verified recording matching changes
+8428c0f Link two catalog credit variants across Hebrew and Latin spellings
+053396f Add nine catalog-backed full-name alias groups without global nickname expansion
+a038870 Reconcile reviewed recording groups and recognize supported spelling, edition, credit and duration variants
+ecda562 Record verified daily recovery, actual traffic and remaining validation gaps
+.github/catalog/acoustic.py
+.github/catalog/recent.py
+.github/catalog/recording_review.py
+.github/catalog/test-live-bot.sh
+.github/catalog/test_acoustic.py
+.github/catalog/test_coverage.py
+.github/catalog/test_recent.py
+.github/catalog/test_recording_review.py
+.github/catalog/test_workflows.py
+.github/catalog/tools/cross-catalog-metadata.py
+.github/catalog/tools/drive-metadata-pilot.py
+.github/catalog/tools/drive-metadata-rescan.py
+.github/catalog/tools/fresh-missing-inventory.py
+.github/catalog/tools/load-latest-catalog.py
+.github/catalog/tools/missing-fields-policy.py
+.github/catalog/tools/official-audio-metadata.py
+.github/catalog/tools/public-drive-catalog-scan.py
+.github/catalog/tools/public-drive-details.py
+.github/catalog/tools/public-drive-folder.py
+.github/catalog/tools/public-drive-player-scan.py
+.github/catalog/tools/push-scan-checkpoint.py
+.github/catalog/tools/resolve-canonical-metadata.py
+.github/catalog/tools/resume-public-drive-player.py
+.github/workflows/apply-reviewed-catalog-cleanup.yml
+.github/workflows/apply-reviewed-catalog-metadata.yml
+.github/workflows/backfill-permanent-previews.yml
+.github/workflows/bot-upload-date-review.yml
+.github/workflows/catalog-debug.yml
+.github/workflows/catalog-delivery-qa.yml
+.github/workflows/continue-official-audio-metadata.yml
+.github/workflows/daily-catalog-refresh.yml
+.github/workflows/daily-youtube-audio-discovery.yml
+.github/workflows/music-review-checks.yml
+.github/workflows/publish-1.0.42-test.yml
+.github/workflows/publish-1.0.43-test.yml
+.github/workflows/publish-permanent-preview.yml
+.github/workflows/publish-personal-test-137.yml
+.github/workflows/qa-search-cost.yml
+.github/workflows/repair-shirbot-catalog.yml
+.github/workflows/retry-stale-native-catalog.yml
+.github/workflows/verify-catalog-integration.yml
+app/src/androidTest/assets/store-v2-schema.sql
+app/src/androidTest/java/com/musicupdater/app/AcousticFingerprintInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/AlbumStorageInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/AudioContentInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/BotMediaInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/BotSnapshotInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/CalendarInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/CalendarStorageInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/CatalogDeliveryInstallInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/CatalogPolicyInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/DownloadHistoryInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/DuplicateDetectorInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/FolderPickerInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/HistoricalSearchInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/ManagedStorageInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/ManualUpdateInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/NativeOnlinePipelineInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/NativeRuntimeInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/OfflineHomeInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/OfflineSearchUiInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/ReleaseAuditInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/ResponsiveNativeInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/SharedStorageInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StorageIntegrationTest.java
+app/src/androidTest/java/com/musicupdater/app/StorageUiInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StoreInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StoreJournalInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StoreMigrationInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StoreSelectionInstrumentedTest.java
+app/src/androidTest/java/com/musicupdater/app/StoreTestFixture.java
+app/src/main/java/com/musicupdater/app/ArchiveDuplicateIndex.java
+app/src/main/java/com/musicupdater/app/AudioContent.java
+app/src/main/java/com/musicupdater/app/AudioHasher.java
+app/src/main/java/com/musicupdater/app/AudioHeaderDuration.java
+app/src/main/java/com/musicupdater/app/AudioMetadata.java
+app/src/main/java/com/musicupdater/app/CatalogAnalysis.java
+app/src/main/java/com/musicupdater/app/CatalogCache.java
+app/src/main/java/com/musicupdater/app/CatalogData.java
+app/src/main/java/com/musicupdater/app/CatalogDeliveryPackage.java
+app/src/main/java/com/musicupdater/app/CatalogDuplicateMatch.java
+app/src/main/java/com/musicupdater/app/CatalogLocalDelta.java
+app/src/main/java/com/musicupdater/app/CatalogPostings.java
+app/src/main/java/com/musicupdater/app/CatalogRecordPolicy.java
+app/src/main/java/com/musicupdater/app/DuplicateDetector.java
+app/src/main/java/com/musicupdater/app/DuplicateLog.java
+app/src/main/java/com/musicupdater/app/DuplicateReview.java
+app/src/main/java/com/musicupdater/app/MusicIdentity.java
+app/src/main/java/com/musicupdater/app/PreparedDuplicates.java
+app/src/main/java/com/musicupdater/app/QuotaPreviewSource.java
+app/src/main/java/com/musicupdater/app/RecordingGroups.java
+app/src/main/java/com/musicupdater/app/RecordingText.java
+app/src/main/java/com/musicupdater/app/SearchArchive.java
+app/src/main/java/com/musicupdater/app/SearchGrouping.java
+app/src/main/java/com/musicupdater/app/SearchSizeResolver.java
+app/src/main/java/com/musicupdater/app/SongSearch.java
+app/src/main/res/drawable/nav_search.xml
+app/src/test/java/com/musicupdater/app/AcousticSignatureTest.java
+app/src/test/java/com/musicupdater/app/AlbumGroupingTest.java
+app/src/test/java/com/musicupdater/app/AppSettingsTest.java
+app/src/test/java/com/musicupdater/app/AudioHasherTest.java
+app/src/test/java/com/musicupdater/app/AudioHeaderDurationTest.java
+app/src/test/java/com/musicupdater/app/AutomaticScheduleTest.java
+app/src/test/java/com/musicupdater/app/BillingCycleTest.java
+app/src/test/java/com/musicupdater/app/BotArchiveTest.java
+app/src/test/java/com/musicupdater/app/BuildDuplicateIndex.java
+app/src/test/java/com/musicupdater/app/BuildDuplicateIndexTest.java
+app/src/test/java/com/musicupdater/app/BuildHistoricalArchive.java
+app/src/test/java/com/musicupdater/app/BuildHistoricalArchiveFileDetailsTest.java
+app/src/test/java/com/musicupdater/app/CatalogAnalysisTest.java
+app/src/test/java/com/musicupdater/app/CatalogDeliveryPackageTest.java
+app/src/test/java/com/musicupdater/app/CatalogPostingsTest.java
+app/src/test/java/com/musicupdater/app/CatalogRecordPolicyTest.java
+app/src/test/java/com/musicupdater/app/CompactArchiveItemTest.java
+app/src/test/java/com/musicupdater/app/CompressedFileTest.java
+app/src/test/java/com/musicupdater/app/CoreRulesTest.java
+app/src/test/java/com/musicupdater/app/DownloadFailurePolicyTest.java
+app/src/test/java/com/musicupdater/app/DownloadSelectionTest.java
+app/src/test/java/com/musicupdater/app/DriveSourceTest.java
+app/src/test/java/com/musicupdater/app/DuplicateReviewTest.java
+app/src/test/java/com/musicupdater/app/HebrewYearFormatterTest.java
+app/src/test/java/com/musicupdater/app/ManagedMusicDirectoryTest.java
+app/src/test/java/com/musicupdater/app/MusicIdentityTest.java
+app/src/test/java/com/musicupdater/app/MusicShmilTest.java
+app/src/test/java/com/musicupdater/app/NetClientTest.java
+app/src/test/java/com/musicupdater/app/NetworkRulesTest.java
+app/src/test/java/com/musicupdater/app/NewsArchiveAudit.java
+app/src/test/java/com/musicupdater/app/NormalizeCatalogSnapshot.java
+app/src/test/java/com/musicupdater/app/OrderedSourceScanTest.java
+app/src/test/java/com/musicupdater/app/ParallelDownloadPolicyTest.java
+app/src/test/java/com/musicupdater/app/RecordingContinuityTest.java
+app/src/test/java/com/musicupdater/app/RefreshHistoricalCatalog.java
+app/src/test/java/com/musicupdater/app/ResumeCheckpointTest.java
+app/src/test/java/com/musicupdater/app/ReviewPolicyTest.java
+app/src/test/java/com/musicupdater/app/ScrollDeltaAccumulatorTest.java
+app/src/test/java/com/musicupdater/app/SearchUpgradeTest.java
+app/src/test/java/com/musicupdater/app/SelectLiveBotDownload.java
+app/src/test/java/com/musicupdater/app/SelectLiveBotDownloadTest.java
+app/src/test/java/com/musicupdater/app/SharedPathPolicyTest.java
+app/src/test/java/com/musicupdater/app/SingleAlbumLabelTest.java
+app/src/test/java/com/musicupdater/app/SizePolicyTest.java
+app/src/test/java/com/musicupdater/app/SongSearchTest.java
+app/src/test/java/com/musicupdater/app/SourceAudioOnlyTest.java
+app/src/test/java/com/musicupdater/app/SourceFallbackTest.java
+app/src/test/java/com/musicupdater/app/SourceRepositoryTest.java
+app/src/test/java/com/musicupdater/app/SourceSearchTest.java
+app/src/test/java/com/musicupdater/app/StagedCopyTest.java
+app/src/test/java/com/musicupdater/app/TitleFilterTest.java
+app/src/test/java/com/musicupdater/app/TransferReaderTest.java
+app/src/test/java/com/musicupdater/app/UpdateConditionsTest.java
+app/src/test/java/com/musicupdater/app/UpdateQueueTest.java
+app/src/test/java/com/musicupdater/app/VerifyLiveNews.java
+app/src/test/java/com/musicupdater/app/VerifyLiveNewsRedirectTest.java
+app/src/test/java/com/musicupdater/app/VerifyLiveNigun.java
+app/src/test/java/com/musicupdater/app/VerifyLiveShmil.java
+app/src/test/java/com/musicupdater/app/WeeklyCatalogRefreshTest.java
+app/src/test/java/com/musicupdater/app/WindowsFileNameTest.java
+catalog-seed/artist-aliases.json
+catalog-seed/bot-search-20261203.db
+catalog-seed/file-details-20261203.json.gz
+catalog-seed/historical-20261203.zip
+catalog-seed/history-index-20261203.db.gz
+catalog-seed/recording-groups.txt
+catalog-seed/reviewed-artist-fills.json
+catalog-seed/reviewed-catalog-cleanup.json
+catalog-seed/reviewed-recordings.json
+catalog-seed/shirbot-identities.json.gz
+catalog-seed/shirbot-measurements.json.gz
+catalog-seed/verified-live.json.gz
+docs/CATALOG_REVIEW_20261214.md
+docs/PREBUILT_CATALOG.md
+docs/SOURCE_REVIEW.md
+docs/duplicate-matching.md
+docs/music-schmil-review-he.md
+docs/verification-1.0.3/live-audio-head-metadata.json
+docs/verification-1.0.3/live-catalog-metadata.json
+docs/verification-1.0.3/release-identity.json
+scripts/CatalogEnvelopeSigner.java
+scripts/audit-recording-groups.py
+scripts/build-bot-search-seed.py
+scripts/catalog-review-policy.py
+scripts/enrich-catalog-file-info.py
+scripts/export-recording-groups.py
+scripts/package-public-catalog.py
+scripts/performance/compare-audio-hash.py
+scripts/recover-published-catalog-fields.py
+scripts/release-catalog-coverage.py
+scripts/seed-catalog-upgrade.py
+scripts/sign-permanent-preview.py
+scripts/test-android-modern.sh
+scripts/test-android-native.sh
+scripts/test-catalog-online.sh
+scripts/test-catalog-upgrade.sh
+scripts/test-gesher.ps1
+scripts/test-recording-learning.py
+scripts/test-release-verification.py
+scripts/test-ui-layout.py
+scripts/test-ui-state.cjs
+scripts/test-upgrade-data.py
+scripts/verify-catalog-publication.py
+scripts/verify-daily-catalog.py
+windows/tests/PlaybackProtocolTest.cs
+de7ab2b479747e6841dcaa490337a959e887949810f8c5e2ab76834f8928cdc1  catalog-seed/artist-aliases.json
+4ee225adae12513acac086109226f75fb1001410180c6edb0ebc78fd3b93938f  catalog-seed/bot-search-20261203.db
+783ed03d2fa48f40a26ebca6c9e9f16f516f7390f974d3388583b93a87d0496b  catalog-seed/file-details-20261203.json.gz
+e208ebff2dd12366eff9055d58e4671e69dfc011e7876ea14ee869c3e9e3f9b2  catalog-seed/historical-20261203.zip
+d2bf7e42f8ceb1e9a26c8bbd8df9911a3ce00c8f6450e4ade7eaa9c3c944aebf  catalog-seed/history-index-20261203.db.gz
+48b5bfb7bdc66e9d63cabbdc58873f654b6ab5c4a9077a5e87c653655964499f  catalog-seed/recording-groups.txt
+0ea6592a48e3e1a7ed56fe51808d78d73b2cbf58a4c1135140771d050b6e5f05  catalog-seed/reviewed-artist-fills.json
+2959aa9d2051a53328fd9f5d37d2206c0808d532d46e98031bbd4c44b560c3db  catalog-seed/reviewed-catalog-cleanup.json
+ec1effeb6e997a7b44a9dd2a0456708380abe91661987e844ade05e68575c8ca  catalog-seed/reviewed-recordings.json
+4a4acac27561808e162e13401bc5e51169b8c3d90e51e55432f871fa42cc44be  catalog-seed/shirbot-identities.json.gz
+8cd86f97441155dda68b38aba8af821c7bf9f7545113028aaa5d366907c2f602  catalog-seed/shirbot-measurements.json.gz
+231392c1e66c75daa4068ea25e5944dece1b77e19c96739cd7f2b81b70d6af6f  catalog-seed/verified-live.json.gz
+4096e96d7cb46f251ffcc6f84bc155127f2f3669bc56e02868b3ff3b36728e0e  app/src/main/java/com/musicupdater/app/AcousticFingerprint.java
+c826e2f2f3b284e3faf5d5d7b3b12b254d9f4660d5f46006809f517c54544347  app/src/main/java/com/musicupdater/app/AcousticSignature.java
+c6c5389a1d724312ae45969e2f4b94e7b2a721552f831aaf22ec6717dd2858be  app/src/main/java/com/musicupdater/app/AlbumGrouping.java
+89b24be63ff6f77d94b260fcbbd2ef1b88e404a060c7be97357cba26c26f824b  app/src/main/java/com/musicupdater/app/App.java
+2d27c0f0d0092807bdd28326ec06f909a9f90343ebfa2488d82b31a73e8c5b5f  app/src/main/java/com/musicupdater/app/AppSettings.java
+43a80803b5c080bbc7652a3c7a6bdb6710d0e4922860e353642c07b09a12e677  app/src/main/java/com/musicupdater/app/ArchiveDuplicateIndex.java
+9b83355653f33c6d7ebc615f49327edb659f8210dd48612218fe69e69fa8a9cc  app/src/main/java/com/musicupdater/app/ArchivePublishedMetadata.java
+b7cdc69b0b7915050802ed07a5b8db5feb268bcc5b196753789c4919a57385f2  app/src/main/java/com/musicupdater/app/AudioContent.java
+021a065750cc49503bd7f4a6a9e4ac471d171a6006b2757ae421f66539089d0a  app/src/main/java/com/musicupdater/app/AudioHasher.java
+1b5bb989161a4ef8130cfbfe4d644c3aba9aec0b96a53dbc2b48e4596221632d  app/src/main/java/com/musicupdater/app/AudioHeaderDuration.java
+bf51e56fe940631227159f0c03005045c38a439d9d27fe9c8d9e0fa780cd06c1  app/src/main/java/com/musicupdater/app/AudioMetadata.java
+7f822a038903d2efcedfcd097dd85c1e873cf481087ed59b7ee8d6d5b063cb7e  app/src/main/java/com/musicupdater/app/AutomaticSchedule.java
+b0d9cd5dcce5c5abdb3926c9fc09b8e6a055f84176a27f4099bca001beffc138  app/src/main/java/com/musicupdater/app/BotArchive.java
+be6119c1554fe5e0ab400b8f8e11f0c67d7bec034744fb6597554cf4a06603a9  app/src/main/java/com/musicupdater/app/BotRangePolicy.java
+75daf3841011d2dccc8724dbd064faf025ffdc2da0661b9c35298e839d29db90  app/src/main/java/com/musicupdater/app/CardSurfaceDrawable.java
+acec2d996dbecf71bff3ca1b1f9b470133cf171f66a941453ccf1e394d832cf8  app/src/main/java/com/musicupdater/app/CatalogAnalysis.java
+4a5d416c44f44523ef135918f2282cb545ee55802531b2d6977e2088e32060d3  app/src/main/java/com/musicupdater/app/CatalogCache.java
+d4c6d3cce6121d5f642ab8e338beb3c549e690a0174708f728e53da40e6c72f8  app/src/main/java/com/musicupdater/app/CatalogData.java
+6949393b7016f77d93d0fccd26f9bb78500afea8d0a53cfafa62bdf88c16bf1d  app/src/main/java/com/musicupdater/app/CatalogDeliveryPackage.java
+1dff57a0b1de20be3b8ad848375e7ff6865201810c40fed0607ee7f7c4396905  app/src/main/java/com/musicupdater/app/CatalogDuplicateMatch.java
+d9e256a4f278fe86ca836a15e906c89621dfd0863cf05945502934a02ce12d36  app/src/main/java/com/musicupdater/app/CatalogLocalDelta.java
+80b2bf7f76743b25ed4b8f4100df71b95e0ea42a7b2714021da7088ccfa6d5a7  app/src/main/java/com/musicupdater/app/CatalogPostings.java
+c6b21b12fc4c9d5585c349ad18aecc1defc30f4194f474ecabfa8ca9088c0f19  app/src/main/java/com/musicupdater/app/CatalogRecordPolicy.java
+454b49afd7958cd65f39ca88c76580e482ec0b76a88c7c3cb2c65c1c713ba7b3  app/src/main/java/com/musicupdater/app/CompressedFile.java
+5d64736d561ae0a603149697d01ad509a17ea97dc6c3d140ac102f58a152dbb9  app/src/main/java/com/musicupdater/app/CoreRules.java
+8cd4e9800618a349a756897c95c07a41ff04dfdcd7e10511ef55328d1ababf57  app/src/main/java/com/musicupdater/app/DesktopScrollView.java
+d28167638fbe0e0840e8bc8603626ab05597d0574ab204958de8a3c6d3e7a346  app/src/main/java/com/musicupdater/app/DownloadEngine.java
+4d0f9c9065cdc0560785c9385f358f167ffbe8c2a976e95acf9de147c3095fb1  app/src/main/java/com/musicupdater/app/DownloadFailurePolicy.java
+56f9281b94564993e43045c8e2d3ba041857e6d04d691eecc5fc3a62ac7ad042  app/src/main/java/com/musicupdater/app/DownloadHistory.java
+3a62bd98c71368577e2e3bdbcb314a09dffef868a4f150d991b0b0e570605134  app/src/main/java/com/musicupdater/app/DownloadSelection.java
+c2b5c496e7de22d8291b39e4b3dd6497950d77adee7cc2f5b9117f671f4b114f  app/src/main/java/com/musicupdater/app/DriveSource.java
+a137a4130911ca98f7c61c0ba7e6e35f67a711bc58a52ed8564ff3c1e5ad0f9d  app/src/main/java/com/musicupdater/app/DuplicateDetector.java
+1722e60754557ac028dca55e489110e1b15856f4a5b337622170979a5348e056  app/src/main/java/com/musicupdater/app/DuplicateLog.java
+c538f4561aa45e3495bdcf07502c3789ff484acc1303a18f7e05cf9653cfc9ac  app/src/main/java/com/musicupdater/app/DuplicateReview.java
+4403ddaebb2387188bfc1227150aea831c2883b0ae825cbe45b6811f63bc619b  app/src/main/java/com/musicupdater/app/FailureLog.java
+f38c8d5e0c765e1732978971124210f86d07114965f341ee646ba79cee1e8b14  app/src/main/java/com/musicupdater/app/FilteredLog.java
+22654e82a8e71178f33a9a4c1238c4d4a2b3b2bceb0864362bda065888e1b9ab  app/src/main/java/com/musicupdater/app/FolderPicker.java
+0543f95c0cb24ae7a8f68753635ee96166c5fc0ad4a22108426f99c751630de5  app/src/main/java/com/musicupdater/app/HebrewYearFormatter.java
+520de6439aed2963b82fda821848a7868f95a4c75e670afac0b0840369b362d5  app/src/main/java/com/musicupdater/app/InlinePlayer.java
+4fbf7d9e346949d69d516d87b991e956b0dda5a1e888465159e22f4a47a700a5  app/src/main/java/com/musicupdater/app/LocalFolderPicker.java
+0666965bf2e7845b9a31fe3829c5fcbc73d8968bd2376b39375dd31ad53d79fc  app/src/main/java/com/musicupdater/app/MainActivity.java
+dc1056dc307a175fb3258d2b9b39ee98cb8e06601782b423bd2a74bcb3e69448  app/src/main/java/com/musicupdater/app/ManagedMusicDirectory.java
+d46ec6e24292880cbdb24c6c829e995cac9de1b7b51ee9d360a05de4ee095362  app/src/main/java/com/musicupdater/app/ManualUpdateService.java
+1b6d0da29fe8c2488a8fc7c0d217e1532491d558276b4241973db8441d8efddb  app/src/main/java/com/musicupdater/app/MusicFileProvider.java
+3d661a1e3d252171861f04002d67f3f5aaf7e840d96fa9f3956d137714e04a04  app/src/main/java/com/musicupdater/app/MusicIdentity.java
+827fd5fe6a4432d225df7d4bef00a595a37056080438fb8897c583ccb9b2ab7e  app/src/main/java/com/musicupdater/app/MusicShmil.java
+3d98dcef87df3d87c670bc621aa09f67b334eeb8c3fe291b255b86e3b4bbe9f5  app/src/main/java/com/musicupdater/app/NativeCalendar.java
+e9a37b56f9e08e8c076880bc0853ccc60efc5188135e74a9c3866eb3401e420a  app/src/main/java/com/musicupdater/app/NativeDialogs.java
+dd1a532412f9466929592ad2c63fb6a911ec77ce7b04ff6d6205d85d9f9190d7  app/src/main/java/com/musicupdater/app/NativeUi.java
+34c2d76517f91f07675fb5b2c29791b0803f11667b340222b53ae4a91e4aec40  app/src/main/java/com/musicupdater/app/NetClient.java
+58dad550f77fd8eb3504b3ec58d1d3606dcc6005f7256ed6df2a0c316e990c96  app/src/main/java/com/musicupdater/app/NetworkUsage.java
+e26464804886ad22959a25c7da46403c2a209773e96716a8c5cfe43bb5ba15da  app/src/main/java/com/musicupdater/app/OrderedSourceScan.java
+7f9b92d67b8216ac65f6c57371b7c05db68988d3a8c455d33eada03e4219d8b4  app/src/main/java/com/musicupdater/app/PageRead.java
+f118812c89a3317e0a06d1c4d05900c2038ca29258b353d6d84f7340de02e7b3  app/src/main/java/com/musicupdater/app/ParallelDownloadPolicy.java
+8a05520dab2402d0bb43fec9150bfbf6731dd0afac43b5349c83c443921809b4  app/src/main/java/com/musicupdater/app/PrefetchedDownload.java
+0e1cec6bca968cf417255d7566008f937175bb4d4b0de734c31e0c0920bd49a7  app/src/main/java/com/musicupdater/app/PreparedDuplicates.java
+1993ad1e33ad1d2de9f6521eff8a18b6c20b725b9c559d5897b8ecab4c4fdc2a  app/src/main/java/com/musicupdater/app/QuotaPreviewSource.java
+2cc1437f38271e98c38dc3267aa6307fe312ea5db41fb985581562f068fcf1ef  app/src/main/java/com/musicupdater/app/RecordingGroups.java
+fe184874d6a0854d0ffe09043f0e70e1785bb4bd44b0187cbeb9a54aeea6f7d2  app/src/main/java/com/musicupdater/app/RecordingText.java
+c9389508e1e153c75f40ed49c88833f1e6fcb4f366b4985fe752b7bb0b8bfaed  app/src/main/java/com/musicupdater/app/ReferenceSwitch.java
+22313788605455957a74bd3b2c825c473255114428a50cda88baebf0fb8e0723  app/src/main/java/com/musicupdater/app/ResumeCheckpoint.java
+69d9104c40425b6e8c9d2709231a0e0369873cf8b82c8bab44aa20ed5a716c36  app/src/main/java/com/musicupdater/app/ResumePolicy.java
+27f1bde1182cc6b2b1c27c83e3ddc42100818145cabfdfc2cdb2a2eaa39f422a  app/src/main/java/com/musicupdater/app/RuntimePlatform.java
+72b76137d1b3f2b45c3921a17cefd61bd92f6ca30dfb0c7c15909d8fcba58496  app/src/main/java/com/musicupdater/app/Scheduler.java
+1eb34aa1ab9ab6d1c0d88138d6b100568b3b561c6e54e240fb7443c2fd738346  app/src/main/java/com/musicupdater/app/ScrollDeltaAccumulator.java
+fb49ed01dc8dd9fac74ecc20774b088cc03570edc23e5efdd1d979147d642221  app/src/main/java/com/musicupdater/app/SearchArchive.java
+6826ff3fd36fcab229e3153f5392822bf9dd5923b25e5f8a53545f1d5c2d0812  app/src/main/java/com/musicupdater/app/SearchGrouping.java
+9b583aa710c62002e2a4ba8af7b04e1eb7876e05acda2c8da018a88d2e0a1e74  app/src/main/java/com/musicupdater/app/SearchSizeResolver.java
+5bcfcce38012874af9bd38910cca6860dac97bcee5e09cd7c50d6cb401e641d3  app/src/main/java/com/musicupdater/app/Secrets.java
+8a639e6466a23db55874311a32938fc8335664f196caea203bd28d019b8bfda2  app/src/main/java/com/musicupdater/app/SharedMusicDirectory.java
+b8efc8183eaad4b376bf33214a9740a2db68190c2f9c45bd9ab946b57fd02df3  app/src/main/java/com/musicupdater/app/SharedMusicProvider.java
+ad4de3712812d8cb8f0bcca4934051b30fb21638287e8fdb2bbe532a7f6bbf94  app/src/main/java/com/musicupdater/app/SharedPathPolicy.java
+7d6a79abf31f74e79159881a20527e962cd0dde1b418e14f5c8b5efc3451a8dc  app/src/main/java/com/musicupdater/app/SingerCredits.java
+26e430dca8c2aef13a8cf2205e77c9e713cda7e19435c90cbdd262c5347a2727  app/src/main/java/com/musicupdater/app/SingerLexicon.java
+6a9b91d6f493f6ca6e85e38edad91237128761ce12a5430e2cf0829ae4286d6b  app/src/main/java/com/musicupdater/app/Song.java
+b6d7650993c34da3918695bf67bacaa9a0868cff8402402df44950f44312ce32  app/src/main/java/com/musicupdater/app/SongSearch.java
+535f69fd4d484183cc1a1bd7250b8f376cd24289eb102f613b8307fd475c3b1e  app/src/main/java/com/musicupdater/app/SourceFallback.java
+c1105d38711cec8a90fcab6120bd1d5663e48af7090eb6f3f70ab16f5a7a2fff  app/src/main/java/com/musicupdater/app/SourceRepository.java
+b6448c77705538ecca071ccca0c7f1d1bdffd62abb95a8e61e84a8bb53c329f6  app/src/main/java/com/musicupdater/app/StagedCopy.java
+9d29fa2310a63f59237bafe00e7a68de20922bbbe72682f65702a2b9264d3503  app/src/main/java/com/musicupdater/app/Storage.java
+002447dea5f2ae6b33efee60de5d862a967f6cd749ac0d17b4918eb9ad34f9bd  app/src/main/java/com/musicupdater/app/Store.java
+a5d008ba37d7896204f1ec15f9804f23d57db259821a7c184761a53204079583  app/src/main/java/com/musicupdater/app/SyncSession.java
+b240dbe23e4313f9f92a224add83ea74c4bd2571711fe144940f7522acbff196  app/src/main/java/com/musicupdater/app/SyncWorker.java
+cc663b4969b9b67f73123c972e5bd34b6510afcbd75c6d0df3d28d7859274e3c  app/src/main/java/com/musicupdater/app/TitleFilter.java
+8f7a905a2b7e7704730503e86dcd01e306fa82eaed15d9e801eaebb8b3da8f62  app/src/main/java/com/musicupdater/app/TransferReader.java
+b1bbfea3e3e3c518ca7080dbb356b8e8abe9827a7ecf6ff2a9559c3881919af2  app/src/main/java/com/musicupdater/app/UpdateConditions.java
+b5371c91e2540d697a599b83740830dd048d9f53aa7bfabc488e27f60818529e  app/src/main/java/com/musicupdater/app/UpdatePause.java
+6d1ff31209b9c2b9a4d814853fa7ec059888d68047337b67141c50d1579a39e3  app/src/main/java/com/musicupdater/app/UpdateQueue.java
+de9cc1685f6fd1619ce56bade556f0bf9a7f184f97c1eb3ba599d4f26398bd7e  app/src/main/java/com/musicupdater/app/UserMessage.java
+5cc7be9114e2547089d05b32cddb48a492993e797ce094b01763b591a93cb37d  app/src/test/java/com/musicupdater/app/BuildDuplicateIndex.java
+c9df101c02197844d51b6c5fa62c900ce1ffe68d276d26b7960e73789b34a2e1  music-catalog/aliases.tsv
+dfd9617b38c7b2cab5ecc3128bb0ffd31a3c2a0664c8079a9edf30ca4318fa9c  music-catalog/excluded-placeholders.tsv
+392f138962491708c92f5c5eac9fbf7470a73ad53279748f16bf42eb82826c91  music-catalog/excluded.tsv
+0080d7ea9746aac0ac7069674faa72b7cac9f5e57dd08b7f77f3951760436726  music-catalog/initials.tsv
+86ab528371c36f06811a0a5b778731f8fd7ab8e79d8520c57fb54e5a18c35501  music-catalog/names.tsv
+9cdc4895294e3c312d38b1bbcf1e807c3878b1ad28168524ff74ba199ac9542b  music-catalog/spellings.tsv
