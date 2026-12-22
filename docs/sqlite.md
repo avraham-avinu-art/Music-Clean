@@ -1,20 +1,22 @@
 # בדיקת שאילתות הספרייה במארח
 SQLite נפרד במחשב Linux. הסקריפט יוצר בכל גודל מסד זמני לפי הגדרות הטבלאות והאינדקסים במימוש. לכל עשר רשומות נוצרת קבוצה אחת בת שני חברים. זמני חיפוש, מיון ושליפת קבוצה הם חציון שבע שאילתות. זמן ההכנסה מתייחס לטרנזקציה אחת. הגודל הוא מספר הדפים כפול גודל הדף ואינו כולל WAL. זמן המעבד ושיא הזיכרון מתייחסים לכל תהליך Python. אין כאן מדידת פענוח, זיהוי או ציור מסך בטלפון.
 
-ב־50,000 רשומות חיפוש הקובץ האחרון החזיר את מזהה הקובץ הנכון בכ־38 מילישניות. המיון היורד לפי גודל ארך כ־216 מילישניות. יש סיכון לעיכוב תצוגה כשהשאילתה רצה בשרשור הממשק.
+ב־50,000 רשומות חיפוש הקובץ האחרון החזיר את מזהה הקובץ הנכון בכ־42 מילישניות. המיון היורד לפי גודל ארך כ־208 מילישניות. יש סיכון לעיכוב תצוגה כשהשאילתה רצה בשרשור הממשק.
 
-## תוצאות
+## תוצאות 0.2.0
+
 ```text
 SQLite 3.53.1
-{"rows": 100, "insert_ms": 9.56, "db_bytes": 159744, "search_ms": 0.311, "size_sort_ms": 0.835, "group_ms": 0.049}
-{"rows": 1000, "insert_ms": 25.48, "db_bytes": 835584, "search_ms": 0.693, "size_sort_ms": 3.975, "group_ms": 0.193}
-{"rows": 10000, "insert_ms": 306.96, "db_bytes": 7663616, "search_ms": 7.736, "size_sort_ms": 44.634, "group_ms": 1.219}
-{"rows": 20000, "insert_ms": 521.23, "db_bytes": 15163392, "search_ms": 15.369, "size_sort_ms": 61.664, "group_ms": 2.36}
-{"rows": 50000, "insert_ms": 1361.76, "db_bytes": 37720064, "search_ms": 37.988, "size_sort_ms": 216.112, "group_ms": 6.06}
-cpu_seconds 5.177 peak_rss_kib 14208
+{"rows": 100, "insert_ms": 26.54, "db_bytes": 192512, "search_ms": 0.237, "size_sort_ms": 0.831, "group_ms": 0.041}
+{"rows": 1000, "insert_ms": 38.1, "db_bytes": 962560, "search_ms": 1.24, "size_sort_ms": 7.23, "group_ms": 0.147}
+{"rows": 10000, "insert_ms": 560.5, "db_bytes": 8728576, "search_ms": 7.153, "size_sort_ms": 45.188, "group_ms": 1.45}
+{"rows": 20000, "insert_ms": 657.28, "db_bytes": 17281024, "search_ms": 15.796, "size_sort_ms": 71.395, "group_ms": 2.481}
+{"rows": 50000, "insert_ms": 1265.16, "db_bytes": 43057152, "search_ms": 42.248, "size_sort_ms": 207.884, "group_ms": 4.512}
+cpu_seconds 5.558 peak_rss_kib 13968
 ```
 
-## שחזור משורש הפרויקט
+## סקריפט שחזור
+
 ```python
 """Run from the checkout root. Read-only query timing on disposable SQLite files."""
 import re, pathlib, sqlite3, tempfile, time, statistics, json, resource
@@ -22,7 +24,7 @@ import re, pathlib, sqlite3, tempfile, time, statistics, json, resource
 source = pathlib.Path('src/Library.java').read_text()
 ddl = [''.join(re.findall(r'"([^"]+)"', line)) for line in
        re.findall(r'sql\(\s*("CREATE .*?)\);',source,re.S)]
-assert len(ddl) == 15, len(ddl)
+assert len(ddl) >= 15, len(ddl)
 listing = """SELECT *,coalesce((SELECT group_concat(engine) FROM groupset WHERE f=files.id),'')
 matches FROM files WHERE r=1"""
 search = ("SELECT * FROM ("+listing+") WHERE (search LIKE ? OR search LIKE ? OR name LIKE ?) "
