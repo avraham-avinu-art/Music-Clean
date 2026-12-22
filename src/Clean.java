@@ -885,7 +885,7 @@ public final class Clean extends Activity {
       return;
     }
     picks.clear();
-    r = System.currentTimeMillis();
+    r = l.nextScanId();
     l.start(r, config);
     go(this::status);
   }
@@ -1826,6 +1826,10 @@ public final class Clean extends Activity {
 
   CheckBox option(String name, boolean checked) {
     CheckBox v = new CheckBox(this);
+    v.setGravity(Gravity.CENTER);
+    v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    v.setPaddingRelative(0, dp(6), dp(32), dp(6));
+    v.setBackground(surface(PANEL));
     v.setText(name);
     v.setTextSize(16);
     v.setTextColor(INK);

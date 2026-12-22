@@ -272,11 +272,11 @@ public class Smoke extends Instrumentation {
       String before = signatures(l, id);
       l.sql("INSERT OR REPLACE INTO experiments VALUES('strict',0,0)");
       l.sql("INSERT OR REPLACE INTO experiments VALUES('relaxed',3000,47)");
-      Trials.run(l, id, "strict", null);
-      Trials.run(l, id, "relaxed", "strict");
+      long trial = Trials.run(l, id, "strict", null);
+      require(Trials.run(l, id, "relaxed", "strict") > trial, "trial id collision");
       require(signatures(l, id).equals(before), "trial mutated source");
       checkpoint("replay");
-      long again = System.currentTimeMillis();
+      long again = l.nextScanId();
       l.start(again, l.one("SELECT config FROM runs WHERE id=" + id));
       while (Library.busy) Thread.sleep(50);
       report.putString(
@@ -382,7 +382,7 @@ public class Smoke extends Instrumentation {
       }
       report.putString("export", "CSV and JSON parsed on device");
       checkpoint("strict");
-      long strict = System.currentTimeMillis();
+      long strict = l.nextScanId();
       l.start(
           strict,
           new org.json.JSONObject(l.one("SELECT config FROM runs WHERE id=" + id))

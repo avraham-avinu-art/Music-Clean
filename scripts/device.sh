@@ -28,8 +28,6 @@ unzip -p build/Music-Clean.apk classes.dex | sha256sum
 if [[ ${COMPILE_ONLY:-0} == 1 ]];then exit 0;fi
 adb install --no-incremental -r build/Music-Clean.apk
 adb install --no-incremental -r "$out/test.apk"
-adb shell wm size 1080x2160
-adb shell wm density 420
 adb shell input keyevent 82
 timeout 240 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
 grep -q MUSIC_CLEAN_PASS "$out/result" || { adb logcat -d -b crash | tail -80; adb logcat -d | grep -E "ANR in|am_crash|am_anr|FATAL EXCEPTION|AndroidRuntime|musicclean.local|Fatal signal" | tail -60; exit 1; }

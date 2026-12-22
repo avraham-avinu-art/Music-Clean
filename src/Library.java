@@ -777,6 +777,11 @@ final class Library {
     }
   }
 
+  long nextScanId() {
+    return Math.max(
+        System.currentTimeMillis(), Long.parseLong(one("SELECT coalesce(max(id),0)+1 FROM runs")));
+  }
+
   void start(long id, String config) {
     if (busy) return;
     busy = true;

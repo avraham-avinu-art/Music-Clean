@@ -125,7 +125,12 @@ final class Trials {
       throw new IllegalStateException("לא הופעל קטלוג");
     l.db.beginTransactionNonExclusive();
     try {
-      long id = System.currentTimeMillis();
+      // Two trials may begin in the same clock tick. Reserve the next id inside the write
+      // transaction.
+      long id =
+          Math.max(
+              System.currentTimeMillis(),
+              Long.parseLong(l.one("SELECT coalesce(max(id),0)+1 FROM trials")));
       l.sql("DELETE FROM trial_hits");
       calculate(l, r, baseline, 0, cross);
       calculate(l, r, name, 1, cross);
