@@ -764,14 +764,20 @@ final class Library {
     // serialize reads internally; one active reader avoids competing seeks.
     ConcurrentHashMap<String, Semaphore> volumeGates = new ConcurrentHashMap<>();
     int pending = 0;
-    try (Cursor rows = query("SELECT id,volume FROM files WHERE r=" + run + " ORDER BY id")) {
+    try (Cursor rows = query("SELECT id,volume,uri FROM files WHERE r=" + run + " ORDER BY id")) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
         String volume = rows.getString(1);
-        Semaphore gate = volumeGates.computeIfAbsent(
-            volume == null ? "" : volume, key -> new Semaphore(1));
+        // SAF providers may expose multiple logical volumes through one
+        // serial backend. Gate by provider authority for those URIs.
+        Uri fileUri = Uri.parse(rows.getString(2));
+        String authority = fileUri.getAuthority();
+        String storageKey = "media".equals(authority)
+            ? "media:" + (volume == null ? "" : volume)
+            : "provider:" + (authority == null ? "" : authority);
+        Semaphore gate = volumeGates.computeIfAbsent(storageKey, key -> new Semaphore(1));
         results.submit(
             () -> {
               check();
