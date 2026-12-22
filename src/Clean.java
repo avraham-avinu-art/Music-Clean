@@ -1246,41 +1246,28 @@ public final class Clean extends Activity {
   void filters() {
     screen("סינון נוסף");
     note("השאירו שדות ריקים אם אין צורך להגביל את התוצאות.");
-    button(
-        "מיון לפי " + labels[sort],
-        () ->
-            choose(
-                "מיון",
-                labels,
-                i -> {
-                  sort = i;
-                  offset = 0;
-                  onBackPressed();
-                }));
-    button(
-        desc ? "סדר יורד" : "סדר עולה",
-        () -> {
-          desc = !desc;
-          songs.down = scanned.down = desc;
-          offset = 0;
-          onBackPressed();
-        });
-    button(
-        detail ? "תצוגה מפורטת" : "תצוגה רגילה",
-        () -> {
-          detail = !detail;
-          onBackPressed();
-        });
+    h("פרטי הקבצים");
     EditText f = field("סוג קובץ (למשל MP3)", format),
         d = field("שם תיקייה", folder),
         v = field("שם כונן", volume),
         m = field("שיטת זיהוי מקורית (מתקדם)", engine);
     String[] fields = {"bytes", "duration", "bitrate", "modified"},
-        names = {"נפח ב-MB", "משך בשניות", "קצב בקילוביט לשנייה", "תאריך שינוי (YYYY-MM-DD)"};
+        names = {"גודל הקובץ (MB)", "משך השיר (שניות)", "קצב סיביות (kbps)", "תאריך שינוי (YYYY-MM-DD)"};
     EditText[] inputs = new EditText[8];
-    for (int i = 0; i < 8; i++) inputs[i] = field(names[i / 2] + (i % 2 == 0 ? " מ־" : " עד"), "");
+    h("טווחים");
+    for (int i = 0; i < 4; i++) {
+      label(names[i], 15, INK);
+      LinearLayout line=row();
+      for(int j=0;j<2;j++) {
+        EditText e=inputs[i*2+j]=field(j==0?"מ־":"עד","");
+        page.removeView(e);
+        if(i<3) e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        equal(line,e);
+      }
+      add(line);
+    }
     primary(
-        "החלה",
+        "הצגת השירים לפי הסינון",
         () -> {
           String where = "";
           for (int i = 0; i < 8; i++) {
@@ -1315,8 +1302,8 @@ public final class Clean extends Activity {
 
   void selection() {
     if (picks.isEmpty()) return;
-    button("ניהול בחירה · " + picks.size(), () -> go(this::management));
-    if (picks.size() >= 2) button("השוואה ידנית", () -> go(() -> compare(new ArrayList<>(picks))));
+    button("פעולות עבור " + picks.size() + " קבצים שנבחרו", () -> go(this::management));
+    if (picks.size() >= 2) button("השוואת הקבצים שנבחרו", () -> go(() -> compare(new ArrayList<>(picks))));
   }
 
   void file(long id) {
@@ -1367,7 +1354,7 @@ public final class Clean extends Activity {
       actionRow("כל פרטי הקובץ", "תגיות, תאריכים ואיכות", () -> go(() -> {
         screen("מידע נוסף על הקובץ");
         note(metadata);
-        technical("מנגנוני זיהוי", matches);
+        technical("שיטות זיהוי שמצאו את הקובץ", matches);
         technical("כתובת הקובץ וחתימות התוכן", hashes);
       }));
       button(
@@ -1386,13 +1373,13 @@ public final class Clean extends Activity {
           "החרגה מסריקות עתידיות",
           () -> {
             l.sql("INSERT OR IGNORE INTO ignored VALUES(?)", k);
-            toast("הוחרג");
+            toast("הקובץ לא ייכלל בסריקות עתידיות");
           });
     }
   }
 
   void rawGroups() {
-    screen("תוצאות מקור לפי מנגנון");
+    screen("תוצאות לפי שיטת זיהוי");
     note(
         "כל שורה מציגה קבוצה שמצאה אחת משיטות הזיהוי. פתחו קבוצה כדי להאזין לשירים ולבחור איזה"
             + " עותק לשמור.");
@@ -1461,7 +1448,7 @@ public final class Clean extends Activity {
     }
     if (unified) {
       int level = Integer.parseInt(l.one("SELECT level FROM summary WHERE r=" + r + " AND g=?", g));
-      label(Browser.reason(level), 18, MINT);
+      label(Browser.reason(level), 21, level == 0 ? MINT : 0xffffcf91).setTypeface(bold);
       note(
           level == 0
               ? "כל הקבצים הושוו במלואם ונמצאו זהים."
@@ -1490,9 +1477,7 @@ public final class Clean extends Activity {
               g);
 
     } else if (en.equals("קטלוג"))
-      note(
-          "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
-              + " והצליל.");
+      note("כללי הקטלוג קיבצו את השירים לפי פרטיהם. האזינו כדי לבדוק אם זו באמת אותה הקלטה.");
     else if (en.equals("מכשיר"))
       note(
           why.startsWith("תוכן")
@@ -1500,11 +1485,12 @@ public final class Clean extends Activity {
               : why.startsWith("אקוסטי")
                   ? "האפליקציה זיהתה דמיון בצליל."
                   : "האפליקציה מצאה התאמה לפי פרטי השירים.");
-    else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
+    else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : "הקבצים נמצאו לפי חתימות התוכן. ראו פרטים נוספים בתחתית המסך.");
 
     
     compactActions("השוואת פרטים", () -> go(() -> compare(ids)), "השוואת שמע", () -> go(() -> play(ids)));
     h(ids.size() + " עותקים להשוואה");
+    note("ההמלצה לשמירה מבוססת על פורמט, איכות, פרטי שיר והעדפת אחסון. אפשר לבחור כל עותק אחר.");
     selection();
     for (long id : ids) {
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
@@ -1616,7 +1602,7 @@ public final class Clean extends Activity {
   void compare(List<Long> ids) {
     screen("השוואת עותקים");
     primary("האזנה והשוואה בין העותקים", () -> go(() -> play(ids)));
-    actionRow("האם זו אותה הקלטה?", "שמירת החלטה לאחר האזנה", () -> choose("החלטה לגבי הקבצים", verdicts, i -> review(ids, i)));
+    actionRow("האם זו אותה הקלטה?", "שמירת החלטה לאחר האזנה", () -> choose("החלטה לגבי הקבצים", new String[]{"הזיהוי נכון – כפילות","הזיהוי שגוי – לא כפילות","עדיין לא החלטתי","גרסאות שונות של השיר","הקבצים זהים לחלוטין","אותה הקלטה","רק פרטי השיר דומים"}, i -> review(ids, i)));
     button(
         "ייצוא מקרה בדיקה",
         () ->
@@ -2297,7 +2283,7 @@ public final class Clean extends Activity {
     JSONObject config = new JSONObject(run("config"));
     int mode = config.getInt("mode");
     if (mode == 4) {
-      note("במצב תוכן אין הכרעת הקלטות");
+      note("הסריקה הזו בדקה זהות קבצים ותוכן MP3 בלבד, ולכן אין בה תוצאות לזיהוי לפי פרטי השירים.");
       return;
     }
     int scope = config.getInt("policy");
@@ -2312,7 +2298,7 @@ public final class Clean extends Activity {
               + " AND y.r=x.r AND x.scope=y.scope AND x.full<>'' AND y.full<>''"
               + (scope == 3 ? " AND x.role<>y.role" : "");
       int tp = 0, fp = 0, fn = 0, tn = 0;
-      h(en);
+      h(method(en));
       try (Cursor c = l.query(q, en)) {
         while (c.moveToNext()) {
           String v = c.getString(2);
@@ -2339,7 +2325,7 @@ public final class Clean extends Activity {
   }
 
   void reports() {
-    screen("דוחות וסטטיסטיקות");
+    screen("דוחות הסריקה");
     h(stats("count(*)") + " קבצים · " + l.count("summary WHERE r=" + r) + " קבוצות ייחודיות");
     note(
         "קריאה וגילוי "
@@ -2355,7 +2341,7 @@ public final class Clean extends Activity {
     try (Cursor c =
         l.query("SELECT engine,count(*),sum(n-1) FROM (" + groups() + ") GROUP BY engine")) {
       while (c.moveToNext())
-        note(c.getString(0) + " · " + c.getLong(1) + " קבוצות · " + c.getLong(2) + " קבצים נוספים");
+        actionRow(method(c.getString(0)), c.getLong(1) + " קבוצות · " + c.getLong(2) + " עותקים נוספים", () -> {offset=0;go(this::rawGroups);});
     }
     button("איכות הזיהוי במדגם הידני", () -> go(this::quality));
     h("החלטות ידניות בכל הסריקות");

@@ -5,9 +5,11 @@ import android.net.Uri;
 import android.os.storage.*;
 import android.widget.*;
 import java.util.*;
+import java.util.concurrent.*;
 import org.json.*;
 
 final class ScanWizard {
+  static final ExecutorService access = Executors.newSingleThreadExecutor();
   final Clean a;
   final Library l;
   final Scope scope;
@@ -84,7 +86,7 @@ final class ScanWizard {
         });
         line.addView(remove, a.dp(48), a.dp(48));
         a.add(line);
-        Browser.io.execute(
+        access.execute(
             () -> {
               String access;
               try {
@@ -156,6 +158,10 @@ final class ScanWizard {
     a.actionRow(a.modes[scope.mode], scope.mode == 2 ? "בדיקה לפי תוכן הקבצים ופרטי השירים" : a.modeHelp[scope.mode], () -> a.go(this::options));
     if (scope.entries.values().stream().anyMatch(p -> p.role != 2))
       a.primary("התחלת סריקה", this::start);
+    else {
+      Button disabled=a.button("התחלת סריקה", () -> {});
+      disabled.setEnabled(false);disabled.setAlpha(.55f);
+    }
     a.actionRow("אפשרויות נוספות", "מיקומים שמורים והגדרות מיוחדות", () -> a.go(this::more));
   }
 

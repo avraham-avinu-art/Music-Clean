@@ -595,7 +595,7 @@ public class Smoke extends Instrumentation {
             a.wizard.add(generated.get(0).toString());
             a.refresh();
           });
-      Library.worker.submit(() -> {}).get();
+      ScanWizard.access.submit(() -> {}).get();
       capture(a, "wizard");
       runOnMainSync(
           () -> {
@@ -633,10 +633,10 @@ public class Smoke extends Instrumentation {
       runOnMainSync(
           () -> {
             a.go(() -> a.play(ids.subList(0, 2)));
-            a.deck.start(ids, 0, false);
+            a.deck.start(ids.subList(0, 2), 0, true);
           });
       capture(a, "player");
-      runOnMainSync(() -> a.go(() -> a.deck.show(ids, false)));
+      runOnMainSync(() -> { a.deck.start(ids, 0, false); a.go(() -> a.deck.show(ids, false)); });
       capture(a, "regular-player");
       runOnMainSync(() -> a.onBackPressed());
       for (int i = 0; i < 60 && !a.deck.ready; i++) {
