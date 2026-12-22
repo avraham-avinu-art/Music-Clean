@@ -312,7 +312,7 @@ public final class Clean extends Activity {
 
   void settings() {
     screen("הגדרות");
-    note("גרסת בדיקה 0.1.0 · Android 11 ומעלה\nמקור ומילון\n" + VERSION);
+    note("גרסת בדיקה 0.2.0 · Android 11 ומעלה\nמקור ומילון\n" + VERSION);
     EditText vol = field("אמצעי אחסון מועדף להמלצות", l.prefs.getString("prefer", ""));
     button(
         "שמירת העדפה",

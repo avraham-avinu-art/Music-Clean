@@ -12,12 +12,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: avraham-avinu-art/Music-Updater
+          ref: b452aef85b022317f2082258eaa88ed3f61d177e
+          path: build/upstream
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - run: bash scripts/setup.sh
-      - run: bash scripts/test.sh
+      - run: UPSTREAM=build/upstream bash scripts/test.sh
       - run: bash scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -31,6 +37,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: avraham-avinu-art/Music-Updater
+          ref: b452aef85b022317f2082258eaa88ed3f61d177e
+          path: build/upstream
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,7 +54,7 @@ jobs:
         with:
           api-level: 30
           arch: x86_64
-          script: bash scripts/device.sh
+          script: UPSTREAM=build/upstream bash scripts/device.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Music-Clean-emulator-tested

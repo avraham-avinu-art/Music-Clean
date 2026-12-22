@@ -26,6 +26,10 @@ public class Smoke extends Instrumentation {
     List<Uri> generated = new ArrayList<>();
     int status = Activity.RESULT_CANCELED;
     try {
+      String oracle=org.musicclean.oracle.Reference.run(this);
+      String actual=Reference.run(this);
+      require(oracle.equals(actual),"upstream Android trace diverged");
+      report.putString("parity","9 + 9 device tests and exact trace equality, length "+actual.length());
       Library l = Library.get(context);
       long seed = System.currentTimeMillis();
       for (String sample : new String[] {"one", "one", "retag", "other", "broken"}) {
