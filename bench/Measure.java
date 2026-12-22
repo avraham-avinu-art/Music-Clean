@@ -46,6 +46,7 @@ public class Measure {
               result[2 * i + 1] = b;
             });
         largest = plan.largest;
+        System.out.printf("refined=%d largest_batch=%d ", plan.refined, plan.largestAfter);
       } else {
         int j = 0;
         for (var m : BuildDuplicateIndex.compile(input)) {

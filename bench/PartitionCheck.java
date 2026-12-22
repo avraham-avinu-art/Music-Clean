@@ -46,7 +46,9 @@ public class PartitionCheck {
             if (visited.get(i) || m.smart != smart || m.exact != exact)
               throw new AssertionError("changed at " + i);
             visited.set(i);
-          });
+          },
+          256);
+      if (plan.refined == 0) throw new AssertionError("refinement path not covered");
       if (visited.cardinality() != songs.size()) throw new AssertionError("missing members");
       System.out.println(
           "ordered exact + smart parity seed="
