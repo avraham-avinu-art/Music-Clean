@@ -1,4 +1,4 @@
 <resources><style name="Clean" parent="android:style/Theme.Material.NoActionBar">
-<item name="android:colorAccent">#5CE3C4</item><item name="android:windowBackground">#0C1421</item>
-<item name="android:navigationBarColor">#0C1421</item><item name="android:statusBarColor">#0C1421</item>
+<item name="android:colorAccent">#80E3C9</item><item name="android:windowBackground">#101B20</item>
+<item name="android:navigationBarColor">#101B20</item><item name="android:statusBarColor">#101B20</item>
 <item name="android:fontFamily">sans</item></style></resources>

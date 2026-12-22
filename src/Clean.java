@@ -36,7 +36,7 @@ public final class Clean extends Activity {
 
   Action current;
   final Deque<Action> stack = new ArrayDeque<>();
-  static final int INK = 0xffedf4ff, SOFT = 0xffadc1da, MINT = 0xff5ce3c4, PANEL = 0xff18273c;
+  static final int INK = 0xfff0f5f5, SOFT = 0xffaebfc5, MINT = 0xff80e3c9, PANEL = 0xff192a30;
   final String[] modes = {"מכשיר", "קטלוג", "משולב", "השוואת מנגנונים", "תוכן בלבד"};
   final String[] policies = {"כל המיקומים יחד", "לפי תיקייה", "לפי אמצעי אחסון", "ניהול מול ייחוס"};
   final String[] roles = {"לניהול", "ייחוס מוגן", "החרגה"};
@@ -63,6 +63,43 @@ public final class Clean extends Activity {
     policy = l.prefs.getInt("policy", 0);
     getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     home();
+    if (b != null && b.containsKey("wizardDraft")) {
+      try {
+        Scope draft = new Scope();
+        draft.load(new JSONArray(b.getString("wizardDraft")));
+        draft.mode = b.getInt("wizardMode", 2);
+        draft.policy = b.getInt("wizardPolicy", 0);
+        draft.strict = b.getBoolean("wizardStrict");
+        ScanWizard restored = new ScanWizard(this, draft, b.getBoolean("wizardEditing"));
+        restored.wholeDevice = b.getBoolean("wizardWhole");
+        go(restored::show);
+        if (b.getBoolean("wizardPicker")) pickerWizard = restored;
+        if (b.getBoolean("wizardPermission")) {
+          permissionWizard = restored;
+          permissionAll = b.getBoolean("wizardPermissionAll");
+        }
+      } catch (Exception ignored) {
+        home();
+      }
+    }
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    // Only the same in-progress wizard is restored by Android. History, saved
+    // permissions, and previous runs never populate a new scan.
+    if (wizard != null && wizardVisible) {
+      out.putString("wizardDraft", wizard.scope.list().toString());
+      out.putInt("wizardMode", wizard.scope.mode);
+      out.putInt("wizardPolicy", wizard.scope.policy);
+      out.putBoolean("wizardStrict", wizard.scope.strict);
+      out.putBoolean("wizardEditing", wizard.editing);
+      out.putBoolean("wizardWhole", wizard.wholeDevice);
+      out.putBoolean("wizardPicker", pickerWizard == wizard);
+      out.putBoolean("wizardPermission", permissionWizard == wizard);
+      out.putBoolean("wizardPermissionAll", permissionAll);
+    }
   }
 
   @Override
@@ -136,7 +173,7 @@ public final class Clean extends Activity {
 
   void add(View v) {
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(4), 0, dp(4));
+    p.setMargins(0, dp(3), 0, dp(3));
     page.addView(v, p);
   }
 
@@ -180,9 +217,9 @@ public final class Clean extends Activity {
     b.setStateListAnimator(null);
     b.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
     b.setBackground(surface(PANEL));
-    b.setPadding(dp(16), dp(13), dp(16), dp(13));
-    b.setMinHeight(dp(50));
-    b.setOnFocusChangeListener((v, f) -> v.setBackground(surface(f ? 0xff31566c : PANEL)));
+    b.setPadding(dp(14), dp(9), dp(14), dp(9));
+    b.setMinHeight(dp(48));
+    b.setOnFocusChangeListener((v, f) -> v.setBackground(surface(f ? 0xff31534e : PANEL)));
     b.setOnClickListener(v -> safely(a));
     add(b);
     return b;
@@ -192,8 +229,49 @@ public final class Clean extends Activity {
     Button b = button(s, a);
     b.setTextColor(0xff092529);
     b.setTypeface(bold);
+    b.setMinHeight(dp(56));
     b.setBackground(surface(MINT));
     b.setOnFocusChangeListener((v, f) -> v.setBackground(surface(f ? INK : MINT)));
+  }
+
+  void actionRow(String title, String detail, Action action) {
+    LinearLayout item = row();
+    item.setPadding(dp(14), dp(11), dp(12), dp(11));
+    item.setBackground(surface(PANEL));
+    item.setMinimumHeight(dp(58));
+    LinearLayout labels = row();
+    labels.setOrientation(LinearLayout.VERTICAL);
+    TextView name = text(title, 16, INK, medium);
+    name.setGravity(Gravity.START);
+    name.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+    labels.addView(name, -1, -2);
+    if (!detail.isEmpty()) {
+      TextView sub = text(detail, 13, SOFT, regular);
+      sub.setGravity(Gravity.START);
+      sub.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+      labels.addView(sub, -1, -2);
+    }
+    equal(item, labels);
+    TextView arrow = text("‹", 27, MINT, regular);
+    item.addView(arrow, dp(24), -2);
+    item.setFocusable(true);
+    item.setOnClickListener(v -> safely(action));
+    add(item);
+  }
+
+  void compactActions(String first, Action a, String second, Action b) {
+    LinearLayout line = row();
+    for (int i = 0; i < 2; i++) {
+      TextView control = text(i == 0 ? first : second, 15, MINT, medium);
+      Action action = i == 0 ? a : b;
+      control.setBackground(surface(PANEL));
+      control.setMinHeight(dp(48));
+      control.setPadding(dp(6), dp(6), dp(6), dp(6));
+      control.setFocusable(true);
+      control.setOnClickListener(v -> safely(action));
+      equal(line, control);
+    }
+    add(line);
   }
 
   EditText field(String hint, String value) {
@@ -201,7 +279,7 @@ public final class Clean extends Activity {
     e.setTypeface(regular);
     e.setTextColor(INK);
     e.setHintTextColor(SOFT);
-    e.setBackground(bg(0xff101e31));
+    e.setBackground(bg(0xff142328));
     e.setPadding(dp(16), dp(9), dp(16), dp(9));
     e.setHint(hint);
     e.setText(value);
@@ -222,7 +300,7 @@ public final class Clean extends Activity {
 
   android.graphics.drawable.Drawable surface(int color) {
     GradientDrawable g = bg(color);
-    if (color == PANEL) g.setStroke(dp(1), 0xff283447);
+    if (color == PANEL) g.setStroke(dp(1), 0xff2b4045);
     return new android.graphics.drawable.RippleDrawable(
         android.content.res.ColorStateList.valueOf(0x336eebdc), g, null);
   }
@@ -257,10 +335,14 @@ public final class Clean extends Activity {
       browser = null;
     }
     generation++;
+    wizardVisible = title.equals("מיקומי הספרייה") || title.equals("היכן לסרוק?")
+        || title.equals("אפשרויות נוספות") || title.equals("אפשרויות סריקה");
     boolean home = title.equals("Music Clean");
+    int active = home ? 0 : title.equals("ספריית המוזיקה") ? 1
+        : title.equals("כפילויות") ? 2 : title.equals("הגדרות") ? 3 : -1;
     LinearLayout root = rootBox = row();
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(0xff0c1421);
+    root.setBackgroundColor(0xff101b20);
     root.setOnApplyWindowInsetsListener(
         (v, i) -> {
           Insets x =
@@ -285,7 +367,13 @@ public final class Clean extends Activity {
       back.setContentDescription("חזרה");
       back.setBackground(surface(PANEL));
       back.setOnClickListener(v -> onBackPressed());
-      head.addView(back, dp(48), dp(48));
+      if (active < 0) head.addView(back, dp(48), dp(48));
+      TextView heading = text(title, 23, INK, bold);
+      heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+      heading.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+      heading.setPadding(dp(10), dp(8), dp(4), dp(8));
+      heading.setAccessibilityHeading(true);
+      equal(head, heading);
     }
     scroll = new ScrollView(this);
     page = new LinearLayout(this);
@@ -294,20 +382,12 @@ public final class Clean extends Activity {
     scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout nav = row();
-    nav.setBackgroundColor(0xff121e30);
+    nav.setBackgroundColor(0xff17262c);
     nav.setPadding(dp(4), dp(7), dp(4), dp(7));
     root.addView(nav, -1, -2);
     deck.attach(root);
     String[] tabs = {"בית", "ספרייה", "כפילויות", "הגדרות"};
     Action[] dest = {this::dashboard, this::libraryPage, this::groupsPage, this::settings};
-    int active =
-        home
-            ? 0
-            : title.contains("ספריי") || title.contains("קובץ")
-                ? 1
-                : title.contains("כפילו") || title.contains("קבוצ")
-                    ? 2
-                    : title.contains("הגדרות") ? 3 : -1;
     for (int i = 0; i < tabs.length; i++) {
       int index = i, col = i == active ? MINT : SOFT;
       TextView tab = text(tabs[i], 13, col, medium);
@@ -316,7 +396,7 @@ public final class Clean extends Activity {
       tab.setCompoundDrawables(
           null, new Symbol(new int[] {0, 2, 3, 5}[i], col, dp(23)), null, null);
       tab.setCompoundDrawablePadding(dp(3));
-      tab.setBackground(surface(i == active ? 0xff193839 : 0x00000000));
+      tab.setBackground(surface(i == active ? 0xff25443f : 0x00000000));
       tab.setOnClickListener(
           v -> {
             if (index == 0) {
@@ -331,12 +411,8 @@ public final class Clean extends Activity {
           });
       equal(nav, tab);
     }
+    nav.setVisibility(active < 0 ? View.GONE : View.VISIBLE);
     setContentView(root);
-    if (!home) {
-      TextView t = label(title, 27, INK);
-      t.setTypeface(bold);
-      t.setAccessibilityHeading(true);
-    }
   }
 
   static class Symbol extends android.graphics.drawable.Drawable {
@@ -439,7 +515,7 @@ public final class Clean extends Activity {
         p.setStyle(Paint.Style.FILL);
         p.setColor(MINT);
         c.drawCircle(56, 56, 18, p);
-        p.setColor(0xff0c1421);
+        p.setColor(0xff101b20);
         c.drawCircle(56, 56, 5, p);
         p.setColor(0xffc4bdff);
         for (int[] a : new int[][] {{91, 19, 12}, {17, 84, 8}, {76, 8, 5}}) {
@@ -500,7 +576,12 @@ public final class Clean extends Activity {
   }
 
   String volumeName(String v) {
-    return v.equals("external_primary") || v.equals("primary") ? "אחסון פנימי" : v;
+    if (v.equals("external_primary") || v.equals("primary")) return "אחסון פנימי";
+    for (android.os.storage.StorageVolume volume :
+        getSystemService(android.os.storage.StorageManager.class).getStorageVolumes()) {
+      if (v.equalsIgnoreCase(volume.getUuid())) return volume.getDescription(this);
+    }
+    return v;
   }
 
   String location(String path) {
@@ -570,6 +651,7 @@ public final class Clean extends Activity {
   }
 
   ScanWizard wizard;
+  boolean wizardVisible;
   List<Long> caseIds;
   Browser browser;
   LinearLayout rootBox;
@@ -603,59 +685,51 @@ public final class Clean extends Activity {
   void dashboard() {
     selectScope(r);
     screen("Music Clean");
+    TextView subtitle = label("ניהול מוזיקה ואיתור כפילויות", 17, SOFT);
+    subtitle.setGravity(Gravity.CENTER);
+    subtitle.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+
     LinearLayout hero = row();
-    hero.setPadding(dp(12), dp(12), dp(8), dp(12));
-    GradientDrawable g =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {0xff154346, 0xff1f2849});
-    g.setCornerRadius(dp(24));
+    hero.setPadding(dp(16), dp(18), dp(12), dp(18));
+    GradientDrawable g = new GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, new int[] {0xff21463e, 0xff1c3335});
+    g.setCornerRadius(dp(20));
     hero.setBackground(g);
     LinearLayout copy = row();
     copy.setOrientation(LinearLayout.VERTICAL);
-    TextView title = text("ספריית המוזיקה", 20, INK, bold),
-        desc = text("טוען…", 16, 0xffc1e7e1, regular);
-    for (TextView v : new TextView[] {title, desc}) {
+    TextView title = text("מציאת כפילויות", 23, INK, bold);
+    TextView intro = text("בדקו אילו שירים מופיעים יותר מפעם אחת ובחרו מה לשמור.", 15, SOFT, regular);
+    for (TextView v : new TextView[] {title, intro}) {
       v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
       v.setGravity(Gravity.START);
       copy.addView(v, -1, -2);
     }
     equal(hero, copy);
-    hero.addView(vinyl(), dp(104), dp(104));
-    hero.setOnClickListener(v -> go(this::libraryPage));
+    hero.addView(vinyl(), dp(86), dp(86));
     add(hero);
     primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
-    String condition = " FROM collection JOIN files ON id=f WHERE removed=0";
-    Browser.io.execute(
-        () -> {
-          try (Cursor c = l.query("SELECT count(*),sum(bytes)" + condition)) {
-            c.moveToFirst();
-            String s =
-                c.getLong(0) == 0
-                    ? "הוספת מוזיקה לספרייה"
-                    : c.getLong(0) + " שירים · " + size(c.getLong(1));
-            ui.post(() -> desc.setText(s));
-          }
-        });
     if (r != 0) {
-      h(r == lastScan() ? "הסריקה האחרונה" : "סריקה מההיסטוריה");
+      h("תוצאות הסריקה");
       note(date(r) + " · " + run("state"));
       totals();
-      if (!busy) {
-        button("סריקה חוזרת באותם מיקומים", () -> repeat(run("config")));
-        button("כל קובצי הסריקה", () -> go(this::files));
-      }
-      button("היסטוריית סריקות", () -> go(this::history));
-    } else {
-      h("איך מתחילים?");
-      note("בחרו היכן לחפש מוזיקה. בסוף הסריקה תוכלו להאזין לעותקים ולבחור מה לשמור.");
-      button("הוספת מיקומים לספרייה", this::editLibrary);
+      actionRow("הצגת הכפילויות", "בדיקה, האזנה ובחירת העותקים", () -> go(this::groupsPage));
+      if (!busy) actionRow("סריקה חוזרת", "בדיוק באותם מיקומים", () -> repeat(run("config")));
     }
-    h("אחסון זמין");
-    for (android.os.storage.StorageVolume v :
-        getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())
-      if (v.getState().startsWith("mounted"))
-        note(v.isPrimary() ? "אחסון פנימי" : v.getDescription(this));
-    note("הקבצים נשארים במכשיר. מחיקה דורשת אישור.");
+    h("המוזיקה שלי");
+    TextView count = label("טוען…", 14, SOFT);
+    Browser.io.execute(() -> {
+      try (Cursor c = l.query("SELECT count(*),sum(bytes) FROM collection JOIN files ON id=f WHERE removed=0")) {
+        c.moveToFirst();
+        String value = c.getLong(0) == 0 ? "עדיין לא נוספו שירים"
+            : c.getLong(0) + " שירים · " + size(c.getLong(1));
+        ui.post(() -> count.setText(value));
+      } catch (Exception e) {
+        ui.post(() -> count.setText("לא ניתן לטעון את הספרייה"));
+      }
+    });
+    actionRow("עיון בשירים", "חיפוש, מיון והשמעה", () -> go(this::libraryPage));
+    actionRow("מיקומי המוזיקה", "אחסון פנימי, כרטיס זיכרון ותיקיות", this::editLibrary);
+    if (r != 0) actionRow("היסטוריית סריקות", "", () -> go(this::history));
   }
 
   void totals() {
@@ -692,7 +766,7 @@ public final class Clean extends Activity {
   }
 
   void repeat(String config) {
-    confirm("סריקה חוזרת", Scope.places(config), () -> start(config));
+    confirm("סריקה חוזרת באותם מיקומים", Scope.places(config), () -> start(config));
   }
 
   void lab() {
@@ -743,11 +817,13 @@ public final class Clean extends Activity {
 
   void settings() {
     screen("הגדרות");
-    note("Music Clean 0.3.0");
-    button("ניהול מיקומי הספרייה", this::editLibrary);
-    button("היסטוריית סריקות", () -> go(this::history));
-    button("כלי בדיקה מתקדמים", () -> go(this::lab));
-    button("גיבוי ושחזור", () -> go(() -> Backup.page(this)));
+    h("מוזיקה ואחסון");
+    actionRow("ניהול מיקומי הספרייה", "בחירת מקורות לשירים שמוצגים בספרייה", this::editLibrary);
+    actionRow("היסטוריית סריקות", "בדיקות קודמות וסריקה חוזרת", () -> go(this::history));
+    actionRow("גיבוי ושחזור", "גיבוי הגדרות והחלטות", () -> go(() -> Backup.page(this)));
+    h("מתקדם");
+    actionRow("כלי בדיקה מתקדמים", "השוואת מנגנונים, ניסויים ודוחות", () -> go(this::lab));
+    note("Music Clean 0.4.0 · גרסת בדיקה");
     button(
         "אחסון מועדף לשמירת עותק",
         () -> {
@@ -786,29 +862,58 @@ public final class Clean extends Activity {
         : "android.permission.READ_EXTERNAL_STORAGE";
   }
 
+  ScanWizard permissionWizard;
+  boolean permissionAll;
+  ScanWizard pickerWizard;
+  void allVolumes(ScanWizard target) {
+    requestVolumes(target, true);
+  }
+
   void volumes() {
+    requestVolumes(wizard, false);
+  }
+
+  void requestVolumes(ScanWizard target, boolean all) {
+    if (target == null) return;
     if (checkSelfPermission(permission()) != 0) {
+      permissionWizard = target;
+      permissionAll = all;
       requestPermissions(new String[] {permission()}, 8);
       return;
     }
     List<String> v = new ArrayList<>(MediaStore.getExternalVolumeNames(this));
-    v.add(0, "כל אמצעי האחסון הזמינים");
-    choose(
-        "אחסון משותף · לקריאה",
-        v.stream().map(this::volumeName).toArray(String[]::new),
-        i -> {
-          for (int j = 1; j < v.size(); j++) if (i == 0 || i == j) wizard.add("media:" + v.get(j));
-          refresh();
-        });
+    Collections.sort(v);
+    if (v.isEmpty()) {
+      toast("לא נמצא כונן זמין. אפשר לבחור תיקייה דרך בורר המערכת.");
+      return;
+    }
+    if (all) {
+      target.scope.entries.clear();
+      target.wholeDevice = false;
+      for (String name : v) target.add("media:" + name);
+      target.wholeDevice = true;
+      refresh();
+      return;
+    }
+    choose("בחירת כונן", v.stream().map(this::volumeName).toArray(String[]::new), i -> {
+      target.add("media:" + v.get(i));
+      refresh();
+    });
   }
 
   @Override
   public void onRequestPermissionsResult(int code, String[] p, int[] g) {
-    if (code == 8 && checkSelfPermission(permission()) == 0) volumes();
-    else toast("אין הרשאת קריאה");
+    super.onRequestPermissionsResult(code, p, g);
+    if (code != 8) return;
+    ScanWizard target = permissionWizard;
+    permissionWizard = null;
+    if (checkSelfPermission(permission()) == 0 && target == wizard && wizardVisible)
+      requestVolumes(target, permissionAll);
+    else if (checkSelfPermission(permission()) != 0) toast("לא ניתנה הרשאת קריאה. ניתן לבחור תיקיות באופן ידני.");
   }
 
   void pick(int code) {
+    if (code == 1 || code == 2) pickerWizard = wizard;
     Intent i =
         new Intent(code == 2 ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT_TREE);
     if (code == 2)
@@ -825,7 +930,10 @@ public final class Clean extends Activity {
       systemResult(result);
       return;
     }
-    if (result != RESULT_OK || data == null) return;
+    if (result != RESULT_OK || data == null) {
+      if (code == 1 || code == 2) pickerWizard = null;
+      return;
+    }
     safely(
         () -> {
           if (code == 52 || code == 53) {
@@ -844,15 +952,20 @@ public final class Clean extends Activity {
             manage(data.getData());
             return;
           }
+          if (code != 1 && code != 2) return;
+          ScanWizard target = pickerWizard;
+          pickerWizard = null;
+          if (target == null || target != wizard || !wizardVisible) return;
           ClipData clip = data.getClipData();
           for (int i = 0; i < (clip == null ? 1 : clip.getItemCount()); i++) {
             Uri u = clip == null ? data.getData() : clip.getItemAt(i).getUri();
+            if (u == null) continue;
             try {
               getContentResolver().takePersistableUriPermission(u, data.getFlags() & 3);
             } catch (SecurityException e) {
               toast("הרשאה זמנית בלבד");
             }
-            if (wizard != null) wizard.add(u.toString());
+            if (u != null) target.add(u.toString());
           }
           refresh();
         });
@@ -888,13 +1001,15 @@ public final class Clean extends Activity {
     bar.setIndeterminate(true);
     add(bar);
     Button pause = button(paused ? "המשך סריקה" : "השהיית הסריקה", () -> paused = !paused);
-    note("אפשר לחזור למסך הבית בזמן הבדיקה.");
+    actionRow("חזרה למסך הבית", "הסריקה תמשיך ברקע", this::home);
     if (l.runningConfig != null) note(Scope.places(l.runningConfig));
     button(
         "ביטול",
         () -> {
-          stop = true;
-          paused = false;
+          confirm("ביטול הסריקה", "הסריקה תיעצר. לא יימחקו קבצים.", () -> {
+            stop = true;
+            paused = false;
+          });
         });
     ui.post(
         new Runnable() {
@@ -938,8 +1053,8 @@ public final class Clean extends Activity {
         long id = c.getLong(0);
         String config = c.getString(2);
         boolean interrupted = c.getString(1).equals("הופסקה");
-        button(
-            date(id) + " · " + c.getString(1) + " · " + l.count("files WHERE r=" + id) + " קבצים",
+        actionRow(
+            date(id), c.getString(1) + " · " + l.count("files WHERE r=" + id) + " קבצים",
             () ->
                 choose(
                     "סריקה שמורה",
@@ -1009,10 +1124,10 @@ public final class Clean extends Activity {
   };
   static final String[] labels = {
     "שם קובץ",
-    "כותרת",
-    "אמן",
+    "שם השיר",
+    "שם האמן",
     "אלבום",
-    "שינוי",
+    "תאריך שינוי",
     "משך",
     "נפח",
     "קצב סיביות",
@@ -1021,7 +1136,7 @@ public final class Clean extends Activity {
     "אחסון",
     "מנגנון",
     "תקלות",
-    "יצירה"
+    "תאריך יצירה"
   };
 
   String listQuery() {
@@ -1119,7 +1234,7 @@ public final class Clean extends Activity {
   }
 
   void filters() {
-    screen("חיפוש וסינון");
+    screen("סינון מתקדם");
     button(
         "מיון וקיבוץ · " + labels[sort],
         () ->
@@ -1223,7 +1338,12 @@ public final class Clean extends Activity {
         note("הוסר");
         return;
       }
-      primary("▶   נגן", () -> go(() -> play(Collections.singletonList(id))));
+      primary("▶   נגן", () -> deck.start(Collections.singletonList(id), 0, false));
+      if (num(c, "role") == 0) actionRow("מחיקת קובץ", "בדיקת הרשאות ואישור לפני המחיקה", () -> {
+        picks.clear();
+        picks.add(id);
+        go(this::management);
+      });
       button(
           picks.contains(id) ? "ביטול בחירה" : "בחירה להשוואה או לניהול",
           () -> {
@@ -1361,32 +1481,28 @@ public final class Clean extends Activity {
                   ? "האפליקציה זיהתה דמיון בצליל."
                   : "האפליקציה מצאה התאמה לפי פרטי השירים.");
     else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
-    if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
-    note(
-        "המלצה לשמירה · "
-            + l.one("SELECT name FROM files WHERE id=" + keep)
-            + "\nלפי תקלות, משך זמין, פורמט, קצב סיביות, תגיות והעדפת אחסון. אין בכך הוכחת זהות.");
-    primary("השוואה ואימות", () -> go(() -> compare(ids)));
-    button("השמעה והשוואה", () -> go(() -> play(ids)));
-    button(
-        "סימון זיהוי שגוי",
-        () -> confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
+
+    note("מומלץ לשמור: " + l.one("SELECT name FROM files WHERE id=" + keep)
+        + "\nהמלצה לפי איכות ופרטי הקובץ בלבד.");
+    compactActions("השוואת פרטים", () -> go(() -> compare(ids)), "השוואת שמע", () -> go(() -> play(ids)));
+    h("העותקים שנמצאו");
     selection();
     for (long id : ids) {
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
-        row(c, true);
-        button("השמעת העותק", () -> deck.start(ids, ids.indexOf(id), true));
-        if (num(c, "role") == 0 && num(c, "removed") == 0)
-          button(
-              "בדיקת אפשרות מחיקה",
-              () -> {
-                picks.clear();
-                picks.add(id);
-                go(this::management);
-              });
-        button(
-            "שמירת עותק זה ובחירת השאר",
+        actionRow((id == keep ? "מומלץ לשמירה · " : "") + caption(c),
+            time(num(c, "duration")) + " · " + size(num(c, "bytes")) + " · " + s(c, "format")
+                + "\n" + location(s(c, "folder")), () -> go(() -> file(id)));
+        final boolean removable = num(c, "role") == 0 && num(c, "removed") == 0;
+        compactActions("▶ השמעה", () -> deck.start(ids, ids.indexOf(id), true),
+            removable ? "מחיקה…" : "פרטי הקובץ", () -> {
+              if (!removable) { go(() -> file(id)); return; }
+              picks.clear();
+              picks.add(id);
+              go(this::management);
+            });
+        actionRow(
+            "שמירת עותק זה", "בחירת העותקים האחרים לבדיקה לפני מחיקה",
             () -> {
               picks.clear();
               for (long x : ids)
@@ -1396,6 +1512,10 @@ public final class Clean extends Activity {
             });
       }
     }
+    h("בדיקה נוספת");
+    actionRow("הזיהוי אינו נכון", "סימון הקבצים כגרסאות שונות",
+        () -> confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
+    if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
   }
 
   void play(List<Long> ids) {
@@ -1461,7 +1581,9 @@ public final class Clean extends Activity {
   }
 
   void compare(List<Long> ids) {
-    screen("החלטות והשוואה");
+    screen("השוואת עותקים");
+    primary("השוואת שמע", () -> go(() -> play(ids)));
+    actionRow("האם זו אותה הקלטה?", "שמירת החלטת בדיקה", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
     button(
         "ייצוא מקרה בדיקה",
         () ->
@@ -1469,9 +1591,7 @@ public final class Clean extends Activity {
                 "ייצוא פרטים",
                 "הקובץ כולל שמות, מיקומים והחלטות אישיות.",
                 () -> Cases.export(this, ids)));
-    button("השוואת שמע", () -> go(() -> play(ids)));
-    button(
-        "הוספת החלטה ידנית לכל הזוגות", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
+
     if (ids.size() > 2) {
       note("בחרו שני עותקים כדי להשוות את פרטיהם ולבדוק מדוע זוהו יחד.");
       button(
@@ -1797,7 +1917,7 @@ public final class Clean extends Activity {
   }
 
   void management() throws Exception {
-    screen("ניהול בחירה");
+    screen("בדיקה לפני מחיקה");
     if (picks.isEmpty()) {
       note("לא נבחרו קבצים");
       return;
@@ -1849,7 +1969,7 @@ public final class Clean extends Activity {
     }
     if (l.count(
             "(SELECT engine,g FROM groupset JOIN files ON f=id WHERE groupset.r="
-                + r
+                + managementRun
                 + " GROUP BY engine,g HAVING sum(f IN "
                 + ids
                 + ")>0 AND sum(f NOT IN "
@@ -2320,3 +2440,4 @@ public final class Clean extends Activity {
         });
   }
 }
+

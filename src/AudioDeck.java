@@ -12,7 +12,7 @@ final class AudioDeck {
   final Clean a;
   MediaPlayer player;
   List<Long> queue = Collections.emptyList();
-  boolean ready;
+  boolean ready, comparison;
   int current;
   String name = "";
   LinearLayout mini;
@@ -31,7 +31,7 @@ final class AudioDeck {
     mini.addView(toggle, a.dp(54), a.dp(52));
     title = a.text(name, 16, INK, a.medium);
     title.setSingleLine();
-    title.setOnClickListener(v -> a.go(() -> open(queue)));
+    title.setOnClickListener(v -> a.go(() -> show(queue, comparison)));
     a.equal(mini, title);
     TextView stop = a.text("×", 23, INK, a.medium);
     stop.setOnClickListener(v -> close());
@@ -66,9 +66,10 @@ final class AudioDeck {
 
   void start(List<Long> ids, int index, boolean align) {
     if (ids.isEmpty()) return;
-    int seek = align && ready ? player.getCurrentPosition() : 0;
+    int seek = align && ready && queue.equals(ids) ? player.getCurrentPosition() : 0;
     close();
     queue = new ArrayList<>(ids);
+    comparison = align;
     current = Math.floorMod(index, ids.size());
     long id = queue.get(current);
     name = a.l.one("SELECT name FROM files WHERE id=" + id);
@@ -82,10 +83,11 @@ final class AudioDeck {
           }
           return true;
         });
-    p.setOnCompletionListener(
-        mp -> {
-          if (player == mp) update();
-        });
+    p.setOnCompletionListener(mp -> {
+      if (player != mp) return;
+      if (!comparison && current + 1 < queue.size()) start(queue, current + 1, false);
+      else update();
+    });
     p.setOnPreparedListener(
         mp -> {
           if (mp != player) return;
@@ -104,7 +106,11 @@ final class AudioDeck {
   }
 
   void open(List<Long> ids) {
-    a.screen("השוואת שמע");
+    show(ids, ids.size() > 1);
+  }
+
+  void show(List<Long> ids, boolean compare) {
+    a.screen(compare ? "השוואת שמע" : "נגן מוזיקה");
     int token = a.generation;
     TextView now = a.label("", 17, MINT);
     SeekBar seek = new SeekBar(a);
@@ -121,27 +127,26 @@ final class AudioDeck {
 
           public void onStopTrackingTouch(SeekBar b) {}
         });
-    a.button(
-        "השמעה או השהיה",
-        () -> {
-          if (ready) pause();
-          else start(ids, 0, false);
-        });
-    for (int d : new int[] {-1, 1})
-      a.button(
-          d == 1 ? "הבא" : "הקודם",
-          () -> start(ids, ids.indexOf(queue.isEmpty() ? -1L : queue.get(current)) + d, false));
-    for (int d : new int[] {-10, 10})
-      a.button(
-          d > 0 ? "10 שניות קדימה" : "10 שניות אחורה",
-          () -> {
-            if (ready) player.seekTo(Math.max(0, player.getCurrentPosition() + 1000 * d));
-          });
-    a.note("בחירת עותק אחר תשמור על נקודת ההשמעה במידת האפשר.");
-    for (int i = 0; i < ids.size(); i++) {
+    a.primary("▶  השמעה / השהיה", () -> {
+      if (ready && queue.equals(ids)) pause();
+      else start(ids, 0, compare);
+    });
+    if (ids.size() > 1) {
+      a.compactActions("הקודם", () -> start(ids,
+          ids.indexOf(queue.isEmpty() ? -1L : queue.get(current)) - 1, compare),
+          "הבא", () -> start(ids,
+          ids.indexOf(queue.isEmpty() ? -1L : queue.get(current)) + 1, compare));
+    }
+    a.compactActions("10− שניות", () -> {
+      if (ready) player.seekTo(Math.max(0, player.getCurrentPosition() - 10000));
+    }, "10+ שניות", () -> {
+      if (ready) player.seekTo(Math.min(player.getDuration(), player.getCurrentPosition() + 10000));
+    });
+    if (compare) a.note("בחירת עותק אחר תשמור על נקודת ההשמעה במידת האפשר.");
+    for (int i = 0; compare && i < ids.size(); i++) {
       int at = i;
-      a.button(
-          a.l.one("SELECT name FROM files WHERE id=" + ids.get(i)), () -> start(ids, at, true));
+      if (ids.size() > 1) a.actionRow(
+          a.l.one("SELECT name FROM files WHERE id=" + ids.get(i)), "השמעת העותק", () -> start(ids, at, true));
     }
     a.ui.post(
         new Runnable() {
@@ -164,3 +169,4 @@ final class AudioDeck {
         });
   }
 }
+

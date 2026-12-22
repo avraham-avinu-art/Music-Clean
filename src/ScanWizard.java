@@ -12,6 +12,7 @@ final class ScanWizard {
   final Library l;
   final Scope scope;
   final boolean editing;
+  boolean wholeDevice;
 
   ScanWizard(Clean a, Scope scope, boolean editing) {
     this.a = a;
@@ -21,6 +22,10 @@ final class ScanWizard {
   }
 
   void add(String u) {
+    if (wholeDevice) {
+      scope.entries.clear();
+      wholeDevice = false;
+    }
     scope.add(u);
     l.sql("INSERT OR IGNORE INTO known VALUES(?)", u);
     if (l.count("protected WHERE uri=" + android.database.DatabaseUtils.sqlEscapeString(u)) != 0)
@@ -30,23 +35,25 @@ final class ScanWizard {
   void show() throws Exception {
     a.wizard = this;
     a.screen(editing ? "מיקומי הספרייה" : "היכן לסרוק?");
-    if (!editing && l.count("permanent WHERE role<>2") > 0)
-      a.button(
-          "כל ספריית המוזיקה שלי",
-          () -> {
-            scope.load(Scope.library(l).list());
-            a.refresh();
-          });
-    a.note(
-        editing
-            ? "רק מיקומים שתשמרו כאן יופיעו בספרייה."
-            : "אפשר לבחור כמה תיקיות וכוננים. הבחירה תקפה לסריקה הזו בלבד.");
-    a.button("＋  הוספת תיקייה", () -> a.pick(1));
-    a.button("בחירת כוננים או כל המוזיקה במכשיר", a::volumes);
-    a.button("בחירת קבצים", () -> a.pick(2));
+    a.note(editing
+        ? "המיקומים האלה יישמרו לצורך הצגת המוזיקה בספרייה בלבד."
+        : "בחרו את הקבצים שייבדקו בסריקה זו. סריקה חדשה תמיד מתחילה ללא בחירות קודמות.");
+    a.actionRow("כל המוזיקה במכשיר", "כולל כוננים ש-Android מזהה כספריית מדיה", () -> a.allVolumes(this));
+    if (!editing) {
+      if (l.count("permanent WHERE role<>2") > 0)
+        a.actionRow("כל המיקומים בספרייה שלי", "החלפת הבחירה הנוכחית", () -> {
+          wholeDevice = false;
+          scope.load(Scope.library(l).list());
+          a.refresh();
+        });
+    }
+    a.actionRow("בחירת תיקיות", "אפשר להוסיף כמה תיקיות, גם מכרטיס זיכרון או USB", () -> a.pick(1));
+    a.compactActions("בחירת כונן", a::volumes, "בחירת קבצים", () -> a.pick(2));
     if (!scope.entries.isEmpty()) {
       long n = scope.entries.values().stream().filter(p -> p.role != 2).count();
-      a.h("מיקומים שנבחרו · " + n);
+      a.h("המיקומים שייסרקו · " + n);
+      if (wholeDevice) a.note("כל ספריית המדיה הזמינה במכשיר נבחרה. כונן שאינו מופיע ניתן לבחור כתיקייה.");
+
       for (Scope.Place p : scope.entries.values()) {
         boolean tree = p.tree();
         String role =
@@ -57,12 +64,31 @@ final class ScanWizard {
                     : tree
                         ? (p.deep ? "כולל תיקיות משנה" : "ללא תיקיות משנה")
                         : p.uri.startsWith("media:") ? "כונן" : "קובץ";
-        Button b = a.button(p.label() + "\n" + role + " · בודקים גישה", () -> edit(p));
+        LinearLayout line = a.row();
+        TextView b = a.text(p.label() + "\n" + role + " · בודקים גישה", 15, Clean.INK, a.regular);
+        b.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        b.setTextAlignment(android.view.View.TEXT_ALIGNMENT_VIEW_START);
+        b.setPadding(a.dp(12), a.dp(10), a.dp(6), a.dp(10));
+        b.setMinimumHeight(a.dp(52));
+        b.setBackground(a.surface(Clean.PANEL));
+        b.setOnClickListener(v -> edit(p));
+        a.equal(line, b);
+        TextView remove = a.text("×", 24, Clean.SOFT, a.medium);
+        remove.setContentDescription("הסרת " + p.label() + " מהבחירה");
+        remove.setBackground(a.surface(Clean.PANEL));
+        remove.setOnClickListener(v -> {
+          wholeDevice = false;
+          scope.entries.remove(p.uri);
+          a.refresh();
+        });
+        line.addView(remove, a.dp(48), a.dp(48));
+        a.add(line);
         Library.worker.execute(
             () -> {
               String access;
               try {
                 if (p.uri.startsWith("media:")) {
+                  p.display = a.volumeName(p.uri.substring(6));
                   access =
                       android.provider.MediaStore.getExternalVolumeNames(a)
                                   .contains(p.uri.substring(6))
@@ -105,6 +131,7 @@ final class ScanWizard {
       a.button(
           "ניקוי כל הבחירות",
           () -> {
+            wholeDevice = false;
             scope.entries.clear();
             a.refresh();
           });
@@ -124,6 +151,11 @@ final class ScanWizard {
                     }));
       return;
     }
+    a.actionRow("אפשרויות נוספות", "מיקומים שמורים, סינון והגדרות מתקדמות", () -> a.go(this::more));
+  }
+
+  void more() {
+    a.screen("אפשרויות נוספות");
     if (!scope.entries.isEmpty())
       a.button(
           "שמירת הבחירה לפעם הבאה",
@@ -141,7 +173,7 @@ final class ScanWizard {
                             "INSERT OR REPLACE INTO sets VALUES(?,?)",
                             name,
                             scope.list().toString());
-                        a.refresh();
+                        a.onBackPressed();
                       }
                     })
                 .setNegativeButton("ביטול", null)
@@ -170,7 +202,10 @@ final class ScanWizard {
                   p.deep ? "ללא תיקיות משנה" : "כולל תיקיות משנה"
                 },
         i -> {
-          if (i == 0) scope.entries.remove(p.uri);
+          if (i == 0) {
+            wholeDevice = false;
+            scope.entries.remove(p.uri);
+          }
           else if (i == 4) p.deep = !p.deep;
           else if (i == 1 && p.role == 1) {
             a.confirm(
@@ -204,9 +239,10 @@ final class ScanWizard {
         i ->
             a.safely(
                 () -> {
+                  wholeDevice = false;
                   scope.load(
                       new JSONArray(l.one("SELECT data FROM sets WHERE name=?", names.get(i))));
-                  a.refresh();
+                  a.onBackPressed();
                 }));
   }
 
@@ -220,7 +256,7 @@ final class ScanWizard {
         paths.stream().map(p -> new Scope.Place(p, 0, true).label()).toArray(String[]::new),
         i -> {
           add(paths.get(i));
-          a.refresh();
+          a.onBackPressed();
         });
   }
 
@@ -274,8 +310,18 @@ final class ScanWizard {
       scope.mode = 5;
       scope.policy = 0;
     }
+    if (scope.entries.values().stream().noneMatch(p -> p.role != 2)) {
+      a.toast("יש לבחור לפחות מיקום אחד לסריקה");
+      return;
+    }
     String config = scope.snapshot();
-    if (editing) scope.saveLibrary(l);
-    a.start(config);
+    a.confirm(editing ? "רענון הספרייה" : "התחלת סריקה",
+        Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "רק המיקומים האלה ייסרקו. לא יימחקו קבצים."),
+        () -> {
+          if (Library.busy) { a.toast("יש להמתין לסיום הפעולה"); return; }
+          if (editing) scope.saveLibrary(l);
+          a.start(config);
+        });
   }
 }
+

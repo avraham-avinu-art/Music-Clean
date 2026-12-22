@@ -88,20 +88,18 @@ final class Browser extends BaseAdapter {
     a.selectScope(library ? -1 : run);
     if (groups) {
       a.totals();
-      a.button(
-          "מיקומי הסריקה · " + a.date(run),
+      a.actionRow(
+          "מיקומי הסריקה", a.date(run),
           () ->
               a.go(
                   () -> {
                     a.screen("מיקומי הסריקה");
                     a.note(Scope.places(a.run("config")));
                   }));
-      a.button(
-          "התאמות נוספות לבדיקה",
-          () -> {
-            a.offset = 0;
-            a.go(a::related);
-          });
+      a.compactActions("סריקה חדשה", a::fresh, "התאמות נוספות", () -> {
+        a.offset = 0;
+        a.go(a::related);
+      });
     }
     if (library) {
       LinearLayout actions = a.row();
@@ -135,7 +133,7 @@ final class Browser extends BaseAdapter {
     a.equal(
         bar,
         chip(
-            groups ? "מיון" : labels[a.sort],
+            groups ? "מיון" : "מיון: " + labels[a.sort],
             () -> {
               if (groups)
                 a.choose(
@@ -149,11 +147,16 @@ final class Browser extends BaseAdapter {
                       query(false);
                     });
               else
-                a.choose(
-                    "תצוגה לפי",
-                    labels,
+                a.choose("מיון לפי",
+                    new String[] {"שם השיר", "שם האמן", "שם הקובץ", "תאריך שינוי", "תאריך יצירה", "מיון נוסף"},
                     i -> {
-                      a.sort = i;
+                      if (i == 5) {
+                        a.choose("מיון נוסף", labels, j -> {
+                          a.sort = j; st.reset(); a.refresh();
+                        });
+                        return;
+                      }
+                      a.sort = new int[] {1, 2, 0, 4, 13}[i];
                       st.reset();
                       a.refresh();
                     });
@@ -231,7 +234,7 @@ final class Browser extends BaseAdapter {
           "אחסון",
           "פורמט",
           "רק כפילויות",
-          "טווח תאריכים, גודל ומשך",
+          "אפשרויות סינון נוספות",
           a.detail ? "תצוגה קומפקטית" : "תצוגה מפורטת",
           "איפוס מסננים"
         },
@@ -372,7 +375,9 @@ final class Browser extends BaseAdapter {
                   args = params;
                   counter.setText(
                       n == 0
-                          ? (groups ? "לא נמצאו קבוצות מתאימות" : "לא נמצאו שירים")
+                          ? (groups ? "לא נמצאו כפילויות מתאימות" :
+                              library && term.isEmpty() && st.field.isEmpty() ?
+                                  "אין שירים להצגה. הוסיפו מיקומים לספרייה או רעננו אותה." : "לא נמצאו שירים")
                           : (n + " תוצאות")
                               + (st.field.isEmpty()
                                   ? ""
@@ -383,7 +388,10 @@ final class Browser extends BaseAdapter {
                   if (restore && st.top > 0) list.setSelectionFromTop(Math.min(st.top, n), st.y);
                 });
           } catch (Exception e) {
-            a.ui.post(() -> counter.setText("החיפוש נכשל. נסו לאפס את המסננים."));
+            a.ui.post(() -> {
+              if (a.browser == this && token == serial)
+                counter.setText("החיפוש נכשל. נסו לאפס את המסננים.");
+            });
           }
         });
   }
@@ -474,7 +482,7 @@ final class Browser extends BaseAdapter {
         new String[] {
           "פרטי הקובץ",
           a.picks.contains(t.id) ? "ביטול הבחירה" : "בחירה להשוואה או לניהול",
-          "בדיקת מחיקה והעברה",
+          "מחיקה או העברה…",
           "הצגת עותקים",
           "פתיחת מיקום"
         },
@@ -516,14 +524,39 @@ final class Browser extends BaseAdapter {
         });
   }
 
+  void playFrom(long id) {
+    final String query = sql;
+    final String[] params = args;
+    final int token = serial;
+    if (query == null) return;
+    io.execute(() -> {
+      List<Long> ids = new ArrayList<>();
+      try (Cursor c = l.query("SELECT id FROM (" + query + ")", params)) {
+        while (c.moveToNext()) ids.add(c.getLong(0));
+      } catch (Exception e) {
+        a.ui.post(() -> {
+          if (a.browser == this && token == serial)
+            a.deck.start(Collections.singletonList(id), 0, false);
+        });
+        return;
+      }
+      a.ui.post(() -> {
+        if (a.browser != this || token != serial) return;
+        int index = ids.indexOf(id);
+        if (index >= 0) a.deck.start(ids, index, false);
+      });
+    });
+  }
+
   public View getView(int pos, View old, ViewGroup parent) {
     LinearLayout row = (LinearLayout) old;
     if (row == null) {
       row = a.row();
       int pad =
           Math.max(a.dp(12), (a.getResources().getDisplayMetrics().widthPixels - a.dp(720)) / 2);
-      row.setPadding(pad, a.dp(10), pad, a.dp(10));
+      row.setPadding(pad, a.dp(7), pad, a.dp(7));
       TextView play = chip(groups ? "♫" : "▶", () -> {});
+      play.setBackground(a.surface(0xff243e3b));
       row.addView(play, a.dp(48), a.dp(48));
       LinearLayout body = a.row();
       body.setOrientation(LinearLayout.VERTICAL);
@@ -566,11 +599,7 @@ final class Browser extends BaseAdapter {
         v -> {
           if (groups) open(pos);
           else if (t != null) {
-            List<Long> ids = new ArrayList<>();
-            List<Item> current = cache.get(pos / PAGE);
-            if (current == null) return;
-            for (Item x : current) ids.add(x.id);
-            a.deck.start(ids, pos % PAGE, false);
+            playFrom(t.id);
           }
         });
     row.getChildAt(2).setContentDescription(groups ? "פרטי הקבוצה" : "פעולות");
@@ -583,3 +612,4 @@ final class Browser extends BaseAdapter {
     return row;
   }
 }
+
