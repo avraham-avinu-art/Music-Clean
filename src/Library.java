@@ -625,6 +625,7 @@ final class Library {
         boolean catalog = mode != 0 && mode != 4;
         Partitions plan;
         long[] ids;
+        final List<Song> catalogInput = new ArrayList<>();
         try (Cursor c =
             query(
                 "SELECT * FROM files WHERE r="
@@ -643,6 +644,7 @@ final class Library {
               if (mode != 1 && mode != 4) device(c, store, detector);
               if (mode != 0 && mode != 4) {
                 plan.add(song(c));
+                 if (ids.length <= 4096) catalogInput.add(song(c));
                 ids[c.getPosition()] = id;
               }
               if (mode != 1 && (c.isLast() || c.getPosition() % 32 == 31)) {
@@ -664,7 +666,8 @@ final class Library {
             plan.compile(
                 i -> {
                   if (stop) throw new CancellationException();
-                  try (Cursor row = query("SELECT * FROM files WHERE id=" + ids[i])) {
+                  if (!catalogInput.isEmpty()) return catalogInput.get(i);
+                   try (Cursor row = query("SELECT k,name,bytes,title,artist,album,duration,md5,format FROM files WHERE id=" + ids[i])) {
                     if (!row.moveToFirst()) throw new IllegalStateException("קלט חסר");
                     return song(row);
                   }
