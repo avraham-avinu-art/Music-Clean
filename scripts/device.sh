@@ -33,7 +33,7 @@ adb install --no-incremental -r build/Music-Clean.apk
 adb shell input keyevent 82
 timeout 420 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
 grep -q MUSIC_CLEAN_PASS "$out/result" || { adb logcat -d -b crash | tail -80; adb logcat -d | grep -E "ANR in|am_crash|am_anr|FATAL EXCEPTION|AndroidRuntime|musicclean.local|Fatal signal" | tail -60; exit 1; }
-for name in home scan scan-more scan-options results library details settings player wizard group lab history filters reports compare manage progress;do
+for name in home scan scan-more scan-options methods results library details settings player regular-player wizard group lab history filters reports compare manage progress;do
   filename=$(sed -n "s/^INSTRUMENTATION_STATUS: capture_${name}=//p" "$out/result" | tr -d '\r')
   [[ "$filename" == "$name"*.png && "$filename" != */* ]]
   adb pull "/sdcard/Pictures/MusicCleanSmoke/$filename" "$out/$name.png"

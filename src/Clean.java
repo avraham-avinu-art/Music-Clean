@@ -1603,14 +1603,6 @@ public final class Clean extends Activity {
     screen("השוואת עותקים");
     primary("האזנה והשוואה בין העותקים", () -> go(() -> play(ids)));
     actionRow("האם זו אותה הקלטה?", "שמירת החלטה לאחר האזנה", () -> choose("החלטה לגבי הקבצים", new String[]{"הזיהוי נכון – כפילות","הזיהוי שגוי – לא כפילות","עדיין לא החלטתי","גרסאות שונות של השיר","הקבצים זהים לחלוטין","אותה הקלטה","רק פרטי השיר דומים"}, i -> review(ids, i)));
-    button(
-        "ייצוא מקרה בדיקה",
-        () ->
-            confirm(
-                "ייצוא פרטים",
-                "הקובץ כולל שמות, מיקומים והחלטות אישיות.",
-                () -> Cases.export(this, ids)));
-
     if (ids.size() > 2) {
       note("בחרו שני עותקים כדי להשוות את פרטיהם ולבדוק מדוע זוהו יחד.");
       button(
@@ -1635,22 +1627,16 @@ public final class Clean extends Activity {
                           go(() -> compare(Arrays.asList(ids.get(i), ids.get(j))));
                         }));
           });
+    button(
+        "ייצוא מקרה בדיקה",
+        () ->
+            confirm(
+                "ייצוא פרטים",
+                "הקובץ כולל שמות, מיקומים והחלטות אישיות.",
+                () -> Cases.export(this, ids)));
+
       return;
     }
-    if (ids.size() == 2)
-      button(
-          "הסרת החלטה ידנית",
-          () ->
-              confirm(
-                  "הסרת ההחלטה",
-                  "גם הפרדה קודמת תוסר",
-                  () -> {
-                    String a = identity(ids.get(0)), b = identity(ids.get(1));
-                    l.sql("DELETE FROM decisions WHERE a=min(?,?) AND b=max(?,?)", a, b, a, b);
-                    rebuild(r);
-                    refresh();
-                  }));
-    
     for (int i = 0; i < ids.size(); i++)
       for (int j = 0; j < i; j++) {
         long a = ids.get(i), b = ids.get(j);
@@ -1754,6 +1740,29 @@ public final class Clean extends Activity {
               });
         }
       }
+    h("כלי בדיקה נוספים");
+    button(
+        "ייצוא מקרה בדיקה",
+        () ->
+            confirm(
+                "ייצוא פרטים",
+                "הקובץ כולל שמות, מיקומים והחלטות אישיות.",
+                () -> Cases.export(this, ids)));
+
+    if (ids.size() == 2)
+      button(
+          "הסרת החלטה ידנית",
+          () ->
+              confirm(
+                  "הסרת ההחלטה",
+                  "גם הפרדה קודמת תוסר",
+                  () -> {
+                    String a = identity(ids.get(0)), b = identity(ids.get(1));
+                    l.sql("DELETE FROM decisions WHERE a=min(?,?) AND b=max(?,?)", a, b, a, b);
+                    rebuild(r);
+                    refresh();
+                  }));
+    
   }
 
   String common(long a, long b) {

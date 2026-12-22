@@ -40,18 +40,8 @@ final class ScanWizard {
     a.note(editing
         ? "המיקומים האלה יישמרו לצורך הצגת המוזיקה בספרייה בלבד."
         : "בחרו איפה לחפש כפילויות. הבחירה חלה רק על הסריקה הזו.");
-    a.h(editing ? "הוספת מוזיקה לספרייה" : "1. מיקומים לסריקה");
-    a.actionRow("כל המוזיקה הזמינה במכשיר", "כולל מוזיקה בכרטיסי זיכרון וכוננים שמופיעה במערכת", () -> a.allVolumes(this));
-    if (!editing) {
-      if (l.count("permanent WHERE role<>2") > 0)
-        a.actionRow("כל המיקומים בספרייה שלי", "החלפת הבחירה הנוכחית", () -> {
-          wholeDevice = false;
-          scope.load(Scope.library(l).list());
-          a.refresh();
-        });
-    }
-    a.actionRow("בחירת תיקיות", "אפשר להוסיף כמה תיקיות, גם מכרטיס זיכרון או USB", () -> a.pick(1));
-    a.compactActions("כונן מסוים", a::volumes, "קבצים מסוימים", () -> a.pick(2));
+    boolean selected = !scope.entries.isEmpty();
+    if (!selected) locationChoices();
     if (!scope.entries.isEmpty()) {
       long n = scope.entries.values().stream().filter(p -> p.role != 2).count();
       a.h("המיקומים שייסרקו · " + n);
@@ -131,6 +121,11 @@ final class ScanWizard {
             });
       }
       if (n > 0 && editing) a.primary("שמירה ורענון הספרייה", this::start);
+      if (!editing && n > 0) {
+        a.actionRow(a.modes[scope.mode], "שיטת הזיהוי שנבחרה · לחצו לשינוי", () -> a.go(this::options));
+        a.primary("התחלת סריקה", this::start);
+      }
+      a.compactActions("הוספת תיקייה", () -> a.pick(1), "מיקומים נוספים", this::additionalLocations);
       a.button(
           "הסרת כל המיקומים שנבחרו",
           () -> {
@@ -154,15 +149,39 @@ final class ScanWizard {
                     }));
       return;
     }
-    a.h("2. שיטת הזיהוי");
-    a.actionRow(a.modes[scope.mode], scope.mode == 2 ? "בדיקה לפי תוכן הקבצים ופרטי השירים" : a.modeHelp[scope.mode], () -> a.go(this::options));
-    if (scope.entries.values().stream().anyMatch(p -> p.role != 2))
-      a.primary("התחלת סריקה", this::start);
-    else {
+    if (!scope.entries.values().stream().anyMatch(p -> p.role != 2)) {
+      a.h("שיטת הזיהוי");
+      a.actionRow(a.modes[scope.mode], scope.mode == 2 ? "בדיקה לפי תוכן הקבצים ופרטי השירים" : a.modeHelp[scope.mode], () -> a.go(this::options));
       Button disabled=a.button("התחלת סריקה", () -> {});
       disabled.setEnabled(false);disabled.setAlpha(.55f);
     }
     a.actionRow("אפשרויות נוספות", "מיקומים שמורים והגדרות מיוחדות", () -> a.go(this::more));
+  }
+
+  void additionalLocations() {
+    List<String> items = new ArrayList<>(Arrays.asList("כל המוזיקה הזמינה במכשיר (החלפת הבחירה)", "כונן מסוים", "קבצים מסוימים"));
+    if (!editing && l.count("permanent WHERE role<>2")>0) items.add("כל מיקומי הספרייה (החלפת הבחירה)");
+    a.choose("בחירת מיקומים", items.toArray(new String[0]), i -> {
+      if(i==0)a.allVolumes(this);
+      else if(i==1)a.volumes();
+      else if(i==2)a.pick(2);
+      else a.safely(()->{wholeDevice=false;scope.load(Scope.library(l).list());a.refresh();});
+    });
+  }
+
+  void locationChoices() {
+    a.h(editing ? "הוספת מוזיקה לספרייה" : "מיקומים לסריקה");
+    a.actionRow("כל המוזיקה הזמינה במכשיר", "כולל מוזיקה בכרטיסי זיכרון וכוננים שמופיעה במערכת", () -> a.allVolumes(this));
+    if (!editing) {
+      if (l.count("permanent WHERE role<>2") > 0)
+        a.actionRow("כל המיקומים בספרייה שלי", "החלפת הבחירה הנוכחית", () -> {
+          wholeDevice = false;
+          scope.load(Scope.library(l).list());
+          a.refresh();
+        });
+    }
+    a.actionRow("בחירת תיקיות", "אפשר להוסיף כמה תיקיות, גם מכרטיס זיכרון או USB", () -> a.pick(1));
+    a.compactActions("כונן מסוים", a::volumes, "קבצים מסוימים", () -> a.pick(2));
   }
 
   void more() {
