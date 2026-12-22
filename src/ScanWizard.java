@@ -371,6 +371,12 @@ final class ScanWizard {
       a.toast("יש לבחור לפחות מיקום אחד לסריקה");
       return;
     }
+    if (!editing && scope.policy == 3 &&
+        (!scope.entries.values().stream().anyMatch(p -> p.role == 0) ||
+         !scope.entries.values().stream().anyMatch(p -> p.role == 1))) {
+      a.toast("כדי להשוות לעותקים מוגנים, בחרו לפחות מיקום רגיל אחד ומיקום מוגן אחד. אפשר לשנות זאת בלחיצה על המיקום.");
+      return;
+    }
     String config = scope.snapshot();
     a.confirm(editing ? "רענון הספרייה" : "התחלת סריקה",
         Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "שיטת הזיהוי: " + a.modes[scope.mode] + "\nטווח השוואה: " + a.policies[scope.policy] + "\nלא יימחקו קבצים."),
