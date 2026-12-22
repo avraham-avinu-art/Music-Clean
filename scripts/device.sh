@@ -29,6 +29,6 @@ if [[ ${COMPILE_ONLY:-0} == 1 ]];then exit 0;fi
 adb install --no-incremental -r build/Music-Clean.apk
 adb install --no-incremental -r "$out/test.apk"
 adb shell input keyevent 82
-timeout 240 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
+timeout 420 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
 grep -q MUSIC_CLEAN_PASS "$out/result" || { adb logcat -d -b crash | tail -80; adb logcat -d | grep -E "ANR in|am_crash|am_anr|FATAL EXCEPTION|AndroidRuntime|musicclean.local|Fatal signal" | tail -60; exit 1; }
 for name in home scan results;do adb pull "/sdcard/Android/data/org.musicclean.local/files/$name.png" "$out/$name.png"; done

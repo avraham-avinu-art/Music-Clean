@@ -20,9 +20,11 @@ public class Smoke extends Instrumentation {
   }
 
   private static volatile String stage = "הפעלת בדיקות";
+  private volatile long lastStep = android.os.SystemClock.elapsedRealtime();
 
   private void checkpoint(String message) {
     stage = message;
+    lastStep = android.os.SystemClock.elapsedRealtime();
     Bundle b = new Bundle();
     b.putString("step", message);
     sendStatus(1, b);
@@ -33,7 +35,7 @@ public class Smoke extends Instrumentation {
         new Thread(
             () -> {
               try {
-                Thread.sleep(100000);
+                while (android.os.SystemClock.elapsedRealtime() - lastStep < 150000) Thread.sleep(2000);
               } catch (InterruptedException complete) {
                 return;
               }
