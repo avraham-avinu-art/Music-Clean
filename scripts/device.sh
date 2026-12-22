@@ -31,6 +31,6 @@ adb install -r "$out/test.apk"
 adb shell wm size 1080x2160
 adb shell wm density 420
 adb shell input keyevent 82
-adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
-grep -q MUSIC_CLEAN_PASS "$out/result"
+timeout 240 adb shell am instrument -w org.musicclean.smoke/com.musicupdater.app.Smoke | tee "$out/result"
+grep -q MUSIC_CLEAN_PASS "$out/result" || { adb logcat -d -b crash | tail -80; exit 1; }
 for name in home scan results;do adb pull "/sdcard/Android/data/org.musicclean.local/files/$name.png" "$out/$name.png"; done

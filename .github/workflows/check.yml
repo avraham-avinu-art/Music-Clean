@@ -31,7 +31,10 @@ jobs:
           path: build/Music-Clean.apk
           if-no-files-found: error
   emulator:
-    needs: host
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -52,12 +55,12 @@ jobs:
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           arch: x86_64
           script: UPSTREAM=build/upstream bash scripts/device.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Music-Clean-emulator-tested
+          name: Music-Clean-emulator-tested-${{ matrix.api }}
           path: |
             build/Music-Clean.apk
             build/device.*/result

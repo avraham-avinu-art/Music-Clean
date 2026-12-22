@@ -53,6 +53,7 @@ final class Library {
             + " INTEGER,format TEXT,title TEXT,artist TEXT,album TEXT,duration INTEGER,bitrate"
             + " INTEGER,full TEXT,audio TEXT,md5 TEXT,tags TEXT,search TEXT,issue TEXT,removed"
             + " INTEGER DEFAULT 0,scope TEXT,UNIQUE(r,k))");
+    sql("CREATE INDEX IF NOT EXISTS scope_order ON files(r,scope,role DESC,id)");
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
@@ -206,7 +207,7 @@ final class Library {
         fmt,
         scope);
     if (role == 1) sql("UPDATE files SET role=1 WHERE r=? AND k=?", run, k);
-    progress = "גילוי · " + (++seen) + " רשומות מקור";
+    progress = "מחפשים מוזיקה במיקומים שבחרת · נמצאו " + (++seen) + " פריטים";
   }
 
   void tree(Uri root, int role, boolean deep) throws Exception {
@@ -273,6 +274,8 @@ final class Library {
       version = MediaStore.getVersion(ctx, volume);
     } catch (Exception ignored) {
     }
+    if (!MediaStore.getExternalVolumeNames(ctx).contains(volume))
+      throw new IOException("הכונן אינו מחובר. חברו אותו ובחרו בסריקה חוזרת.");
     try (Cursor c =
         resolver.query(
             base,
@@ -552,7 +555,37 @@ final class Library {
     }
   }
 
+  // Emit only repeated indexed keys. Preserve scope and original group identifiers.
+  void contentGroups(String column, String engine, String reason) throws Exception {
+    check();
+    sql(
+        "INSERT INTO groupset SELECT x.r,?,x.scope||'#'||x."
+            + column
+            + ",x.id,? FROM files x JOIN "
+            + "(SELECT scope,"
+            + column
+            + " AS digest FROM files WHERE r=? AND "
+            + column
+            + "<>'' GROUP BY scope,"
+            + column
+            + " HAVING count(*)>1"
+            + (policy == 3 ? " AND min(role)<>max(role)" : "")
+            + ") y ON y.scope=x.scope AND y.digest=x."
+            + column
+            + " WHERE x.r=?",
+        engine,
+        reason,
+        run,
+        run);
+  }
+
   void identify() throws Exception {
+    if (mode == 4 || mode == 2 || mode == 3) {
+      progress = "חיפוש קבצים עם חתימות תוכן זהות";
+      contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
+      contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
+    }
+    if (mode == 4) return;
     Store store = Store.get(ctx);
     try (Cursor scopes = query("SELECT DISTINCT scope FROM files WHERE r=" + run)) {
       while (scopes.moveToNext()) {
@@ -576,20 +609,25 @@ final class Library {
                 scope)) {
           plan = new Partitions(catalog ? c.getCount() : 0);
           ids = new long[catalog ? c.getCount() : 0];
-          while (c.moveToNext()) {
-            check();
-            progress = "זיהוי · " + (c.getPosition() + 1) + " / " + c.getCount();
-            long id = num(c, "id");
-            if (mode != 1 && mode != 4) device(c, store, detector);
-            if (mode != 0 && mode != 4) {
-              plan.add(song(c));
-              ids[c.getPosition()] = id;
+          SQLiteDatabase index = store.getWritableDatabase();
+          try {
+            while (c.moveToNext()) {
+              check();
+              if (mode != 1 && c.getPosition() % 32 == 0) index.beginTransactionNonExclusive();
+              progress = "זיהוי · " + (c.getPosition() + 1) + " / " + c.getCount();
+              long id = num(c, "id");
+              if (mode != 1 && mode != 4) device(c, store, detector);
+              if (mode != 0 && mode != 4) {
+                plan.add(song(c));
+                ids[c.getPosition()] = id;
+              }
+              if (mode != 1 && (c.isLast() || c.getPosition() % 32 == 31)) {
+                index.setTransactionSuccessful();
+                index.endTransaction();
+              }
             }
-            if (mode == 4 || mode == 2 || mode == 3) {
-              group("קובץ", scope + "#" + s(c, "full"), id, "SHA-256 מלא · אימות בתים נדרש");
-              if (!s(c, "audio").isEmpty())
-                group("שמע", scope + "#" + s(c, "audio"), id, "AudioHasher.audioSha256");
-            }
+          } finally {
+            if (index.inTransaction()) index.endTransaction();
           }
         }
         if (catalog) {
@@ -649,10 +687,15 @@ final class Library {
   }
 
   void verifyBinary() throws Exception {
-    progress = "השוואת בתים · קבוצות עם SHA-256 משותף";
+    progress = "אימות מלא של קבצים בעלי חתימה זהה";
     try (Cursor groups =
         query("SELECT DISTINCT g FROM groupset WHERE r=" + run + " AND engine='קובץ'")) {
       while (groups.moveToNext()) {
+        progress =
+            "משווים את הקבצים במלואם · קבוצה "
+                + (groups.getPosition() + 1)
+                + " מתוך "
+                + groups.getCount();
         String group = groups.getString(0);
         boolean equal = true;
         try (Cursor files =
@@ -695,39 +738,39 @@ final class Library {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
     ExecutorService pool = Executors.newFixedThreadPool(threads);
-    List<Future<?>> futures = new ArrayList<>();
+    CompletionService<Void> results = new ExecutorCompletionService<>(pool);
+    int pending = 0;
     try (Cursor rows = query("SELECT id FROM files WHERE r=" + run + " ORDER BY id")) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
-        futures.add(
-            pool.submit(
-                () -> {
-                  check();
-                  try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
-                    if (!c.moveToFirst()) throw new IOException("אין רשומה");
-                    try {
-                      inspect(c);
-                    } catch (InterruptedException e) {
-                      throw e;
-                    } catch (Exception e) {
-                      event("תקלה", s(c, "uri") + " " + e);
-                      sql(
-                          "UPDATE files SET issue=? WHERE id=?",
-                          "לא ניתן לקרוא את הקובץ. בדקו את החיבור וההרשאה.",
-                          id);
-                    }
-                  }
-                  progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
-                  return null;
-                }));
-        if (futures.size() >= threads * 3) {
-          for (Future<?> f : futures) f.get();
-          futures.clear();
+        results.submit(
+            () -> {
+              check();
+              try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
+                if (!c.moveToFirst()) throw new IOException("אין רשומה");
+                try {
+                  inspect(c);
+                } catch (InterruptedException e) {
+                  throw e;
+                } catch (Exception e) {
+                  event("תקלה", s(c, "uri") + " " + e);
+                  sql(
+                      "UPDATE files SET issue=? WHERE id=?",
+                      "לא ניתן לקרוא את הקובץ. בדקו את החיבור וההרשאה.",
+                      id);
+                }
+              }
+              progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
+              return null;
+            });
+        if (++pending >= threads * 2) {
+          results.take().get();
+          pending--;
         }
       }
-      for (Future<?> f : futures) f.get();
+      while (pending-- > 0) results.take().get();
     } finally {
       pool.shutdownNow();
       while (!pool.awaitTermination(1, TimeUnit.SECONDS)) progress = "ממתינים לסיום הקריאה מהכונן";

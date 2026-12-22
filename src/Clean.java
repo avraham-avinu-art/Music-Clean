@@ -158,7 +158,13 @@ public final class Clean extends Activity {
 
   Button button(String s, Action a) {
     Button b = new Button(this);
-    b.setText(s);
+    android.text.SpannableString caption = new android.text.SpannableString(s);
+    int sub = s.indexOf('\n') + 1;
+    if (sub > 0 && sub < s.length()) {
+      caption.setSpan(new android.text.style.RelativeSizeSpan(.90f), sub, s.length(), 33);
+      caption.setSpan(new android.text.style.ForegroundColorSpan(SOFT), sub, s.length(), 33);
+    }
+    b.setText(caption);
     b.setTextSize(16);
     b.setAllCaps(false);
     b.setTextColor(INK);
@@ -460,16 +466,60 @@ public final class Clean extends Activity {
   }
 
   void choose(String title, String[] values, java.util.function.IntConsumer cb) {
-    new AlertDialog.Builder(this).setTitle(title).setItems(values, (d, i) -> cb.accept(i)).show();
+    ArrayAdapter<String> menu =
+        new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, values) {
+          @Override
+          public View getView(int i, View old, ViewGroup parent) {
+            TextView t = text(values[i], 17, INK, medium);
+            t.setPadding(dp(12), dp(12), dp(12), dp(12));
+            t.setMinHeight(dp(52));
+            return t;
+          }
+        };
+    new AlertDialog.Builder(this).setTitle(title).setAdapter(menu, (d, i) -> cb.accept(i)).show();
   }
 
   void confirm(String title, String msg, Action a) {
-    new AlertDialog.Builder(this)
-        .setTitle(title)
-        .setMessage(msg)
-        .setNegativeButton("ביטול", null)
-        .setPositiveButton("אישור", (d, i) -> safely(a))
-        .show();
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(msg)
+            .setNegativeButton("ביטול", null)
+            .setPositiveButton(
+                title.equals("מחיקה לצמיתות") ? "אישור מחיקה לצמיתות" : "אישור",
+                (d, i) -> safely(a))
+            .show();
+    for (int key : new int[] {-1, -2}) {
+      Button b = dialog.getButton(key);
+      b.setGravity(Gravity.CENTER);
+      b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+      b.setTypeface(medium);
+    }
+  }
+
+  String volumeName(String v) {
+    return v.equals("external_primary") || v.equals("primary") ? "אחסון פנימי" : v;
+  }
+
+  String location(String path) {
+    return path.replace("com.android.externalstorage.documents/", "")
+        .replace("primary:", "אחסון פנימי / ")
+        .replace("external_primary/", "אחסון פנימי / ");
+  }
+
+  String method(String en) {
+    switch (en) {
+      case "שמע":
+        return "תוכן שמע זהה לפי חתימה";
+      case "קובץ":
+        return "חתימת קובץ זהה";
+      case "קטלוג":
+        return "זיהוי לפי הקטלוג";
+      case "מכשיר":
+        return "זיהוי לפי האפליקציה";
+      default:
+        return en;
+    }
   }
 
   String size(long n) {
@@ -573,7 +623,12 @@ public final class Clean extends Activity {
     if (!busy) button("סריקה חוזרת באותם מיקומים", () -> start(run("config")));
     h("ניתוח התוצאות");
     button("דוח סריקה וייצוא נתונים", () -> go(this::reports));
-    button("השוואה בין שיטות הזיהוי", () -> go(this::compareEngines));
+    button(
+        "השוואה בין שיטות הזיהוי",
+        () -> {
+          offset = 0;
+          go(this::compareEngines);
+        });
     button("בדיקת כללים חדשים", () -> go(this::experiments));
   }
 
@@ -630,7 +685,7 @@ public final class Clean extends Activity {
     v.add(0, "כל אמצעי האחסון הזמינים");
     choose(
         "אחסון משותף · לקריאה",
-        v.toArray(new String[0]),
+        v.stream().map(this::volumeName).toArray(String[]::new),
         i -> {
           for (int j = 1; j < v.size(); j++)
             if (i == 0 || i == j)
@@ -684,7 +739,9 @@ public final class Clean extends Activity {
                 + state
                 + (deep == 1 ? "  ·  כולל תיקיות משנה" : "")
                 + "\n"
-                + (media ? uri.substring(6) : u.getLastPathSegment()),
+                + (media
+                    ? volumeName(uri.substring(6))
+                    : location(String.valueOf(u.getLastPathSegment()))),
             () ->
                 choose(
                     "עריכת מיקום",
@@ -837,7 +894,8 @@ public final class Clean extends Activity {
     screen("התקדמות הסריקה");
     int token = generation;
     TextView t = label(progress, 19, MINT);
-    ProgressBar bar = new ProgressBar(this);
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setIndeterminate(true);
     add(bar);
     Button pause = button(paused ? "המשך סריקה" : "השהיית הסריקה", () -> paused = !paused);
     note("אפשר לחזור למסך הבית בזמן הבדיקה. אין צורך להשאיר את המסך דולק.");
@@ -857,7 +915,20 @@ public final class Clean extends Activity {
             }
             pause.setText(paused ? "המשך סריקה" : "השהיית הסריקה");
             bar.setVisibility(paused ? View.INVISIBLE : View.VISIBLE);
-            t.setText((paused ? "מושהה · " : "") + progress);
+            String stage = progress;
+            java.util.regex.Matcher fraction =
+                java.util.regex.Pattern.compile("(\\d+) / (\\d+)$").matcher(stage);
+            if (fraction.find()) {
+              bar.setIndeterminate(false);
+              bar.setMax(Integer.parseInt(fraction.group(2)));
+              bar.setProgress(Integer.parseInt(fraction.group(1)));
+              stage =
+                  stage.substring(0, fraction.start())
+                      + fraction.group(1)
+                      + " מתוך "
+                      + fraction.group(2);
+            } else bar.setIndeterminate(true);
+            t.setText((paused ? "מושהה · " : "") + stage);
             ui.postDelayed(this, 450);
           }
         });
@@ -971,9 +1042,7 @@ public final class Clean extends Activity {
         + "   "
         + (num(c, "bitrate") > 0 ? num(c, "bitrate") / 1000 + " kbps" : "—")
         + "\n"
-        + s(c, "volume")
-        + " · "
-        + s(c, "folder")
+        + location(s(c, "folder"))
         + "\nשינוי "
         + date(num(c, "modified"))
         + " · יצירה "
@@ -1209,10 +1278,10 @@ public final class Clean extends Activity {
                 + " · "
                 + s(c, "artist")
                 + "\n"
-                + en
-                + "    "
+                + method(en)
+                + "   ·   "
                 + s(c, "n")
-                + " קבצים    "
+                + " קבצים   ·   "
                 + size(num(c, "total")),
             () -> go(() -> groupPage(en, g)));
       }
@@ -1222,7 +1291,7 @@ public final class Clean extends Activity {
   }
 
   void groupPage(String en, String g) {
-    screen("קבוצה · " + en);
+    screen("קבוצה · " + method(en));
     List<Long> ids = new ArrayList<>();
     long best = 0;
     double score = -1;
@@ -1253,7 +1322,20 @@ public final class Clean extends Activity {
       }
     }
     long keep = best;
-    note(l.one("SELECT reason FROM groupset WHERE r=" + r + " AND engine=? AND g=?", en, g));
+    String why = l.one("SELECT reason FROM groupset WHERE r=" + r + " AND engine=? AND g=?", en, g);
+    if (en.equals("קטלוג"))
+      note(
+          "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
+              + " והצליל.");
+    else if (en.equals("מכשיר"))
+      note(
+          why.startsWith("תוכן")
+              ? "האפליקציה מצאה התאמה לפי חתימות התוכן."
+              : why.startsWith("אקוסטי")
+                  ? "האפליקציה זיהתה דמיון בצליל."
+                  : "האפליקציה מצאה התאמה לפי פרטי השירים.");
+    else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
+    technical("פרטי הזיהוי המקוריים", why);
     note(
         "המלצה לשמירה · "
             + l.one("SELECT name FROM files WHERE id=" + keep)
@@ -1397,7 +1479,8 @@ public final class Clean extends Activity {
   void compare(List<Long> ids) {
     screen("החלטות והשוואה");
     button("השוואת שמע", () -> go(() -> play(ids)));
-    button("תיעוד החלטה לכל הזוגות", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
+    button(
+        "הוספת החלטה ידנית לכל הזוגות", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
     if (ids.size() == 2)
       button(
           "הסרת החלטה ידנית",
@@ -1526,7 +1609,8 @@ public final class Clean extends Activity {
     return "SELECT x.f a,y.f b,group_concat(x.engine) engines FROM groupset x JOIN groupset y ON"
         + " x.r=y.r AND x.engine=y.engine AND x.g=y.g AND x.f<y.f WHERE x.r="
         + r
-        + " GROUP BY x.f,y.f";
+        + " AND x.engine IN ('קטלוג','מכשיר') GROUP BY x.f,y.f ORDER BY x.f,y.f LIMIT 36 OFFSET "
+        + offset;
   }
 
   void compareEngines() {
@@ -1536,23 +1620,25 @@ public final class Clean extends Activity {
       note("נדרשת סריקה משולבת או השוואת מנגנונים");
       return;
     }
-    note("פער בשיוך אינו בהכרח פסילה. המכשיר עוצר בהתאמה הראשונה.");
+    note("האפליקציה עוצרת בהתאמה הראשונה לכל שיר. הקטלוג עשוי להציג עוד התאמות לאותו שיר.");
     try (Cursor c = l.query(pairs())) {
-      while (c.moveToNext()) {
+      while (c.moveToNext() && c.getPosition() < 35) {
         long a = c.getLong(0), b = c.getLong(1);
         String e = c.getString(2);
         boolean d = e.contains("מכשיר"), k = e.contains("קטלוג");
         if (!d && !k) continue;
         button(
-            (d && k ? "הסכמה" : "מחלוקת")
-                + " · "
-                + e
+            (d && k
+                    ? "שתי השיטות מצאו התאמה"
+                    : d ? "רק האפליקציה מצאה התאמה" : "רק הקטלוג מצא התאמה")
                 + "\n"
                 + l.one("SELECT name FROM files WHERE id=" + a)
                 + " / "
                 + l.one("SELECT name FROM files WHERE id=" + b),
             () -> go(() -> compare(Arrays.asList(a, b))));
       }
+      if (c.getCount() == 0) note("שתי השיטות לא מצאו זוגות להשוואה בעמוד זה.");
+      pages(c.getCount());
     }
   }
 
@@ -1619,14 +1705,19 @@ public final class Clean extends Activity {
       note("יש להשאיר עותק בכל קבוצה");
       ok = false;
     }
-    note("הדמיה בלבד · " + picks.size() + " קבצים · עד " + size(sum) + " ללא שינוי");
+    note(
+        "נבחרו "
+            + picks.size()
+            + " קבצים. אפשר לפנות עד "
+            + size(sum)
+            + ". בשלב זה לא בוצעה מחיקה.");
     if (!ok) {
       note(
           "ניהול דורש סריקה מלאה והרשאת מחיקה תקפה. במדיה משותפת ניתן לנהל רק קבצים שנוצרו על ידי"
               + " היישום.");
       return;
     }
-    button("הדמיה עם אימות הקבצים והעותקים", () -> preflight(null, true));
+    button("בדיקה מקדימה ללא מחיקה", () -> preflight(null, true));
     button("העברה לתיקייה אחרת", () -> pick(9));
     button("מחיקה לצמיתות", () -> manage(null)).setTextColor(0xffff9999);
   }
@@ -1874,8 +1965,8 @@ public final class Clean extends Activity {
   void quality() throws Exception {
     screen("אימות מדגם ידני");
     note(
-        "הספירה כוללת רק זוגות עם הכרעה מפורשת על כפילות או הפרדה, באותו תחום ובאותם בתים. החלטות"
-            + " בינאריות והערות אינן מדגם להערכת זיהוי הקלטות.");
+        "נספרו רק זוגות שבדקת בסריקה זו או בסריקה קודמת של אותם קבצים, כל עוד התוכן לא השתנה."
+            + " החלטות על זהות הקובץ עצמו אינן נכללות במדד לזיהוי הקלטות.");
     JSONObject config = new JSONObject(run("config"));
     int mode = config.getInt("mode");
     if (mode == 4) {
@@ -1939,7 +2030,7 @@ public final class Clean extends Activity {
             c.getString(0) + " · " + c.getLong(1) + " קבוצות · " + c.getLong(2) + " עותקים נוספים");
     }
     button("איכות הזיהוי במדגם הידני", () -> go(this::quality));
-    h("אימותים בכל הסריקות");
+    h("החלטות ידניות בכל הסריקות");
     try (Cursor c = l.query("SELECT value,count(*) FROM decisions GROUP BY value")) {
       while (c.moveToNext()) note(c.getString(0) + " · " + c.getLong(1));
     }
@@ -1963,13 +2054,21 @@ public final class Clean extends Activity {
       while (stages.moveToNext())
         note(stages.getString(0) + " · " + stages.getLong(1) + " אלפיות שנייה");
     }
+    StringBuilder log = new StringBuilder();
     try (Cursor c =
         l.query(
             "SELECT kind,detail FROM events WHERE r="
                 + r
                 + " AND kind<>'מכשיר' ORDER BY rowid DESC LIMIT 50")) {
-      while (c.moveToNext()) note(c.getString(0) + " · " + c.getString(1));
+      while (c.moveToNext()) {
+        if (c.getString(0).equals("אופן הקריאה")) note(c.getString(1));
+        log.append(c.getString(0)).append(" · ").append(c.getString(1)).append("\n\n");
+      }
     }
+    long errors = l.count("events WHERE kind='תקלה' AND r=" + r);
+    if (errors > 0)
+      label("נרשמו " + errors + " תקלות. בדקו את הרשאות הקבצים ואת החיבור לכונן.", 16, 0xffffbe94);
+    technical("יומן טכני · 50 האירועים האחרונים", log.toString());
   }
 
   static String csv(String text) {

@@ -307,6 +307,45 @@ public class Smoke extends Instrumentation {
             a.settings();
             a.home();
           });
+      for (boolean json : new boolean[] {true, false}) {
+        File result = File.createTempFile("report", json ? ".json" : ".csv", context.getCacheDir());
+        try {
+          a.export(Uri.fromFile(result), json);
+          Library.worker.submit(() -> {}).get();
+          String data =
+              new String(
+                  java.nio.file.Files.readAllBytes(result.toPath()),
+                  java.nio.charset.StandardCharsets.UTF_8);
+          require(
+              data.contains("groupset")
+                  && data.contains("trials")
+                  && data.contains("timing")
+                  && data.contains("mc-" + seed),
+              "export incomplete");
+          if (json) require(new org.json.JSONArray(data).length() > 5, "JSON invalid");
+          else require(data.startsWith("\uFEFFtable,row,column,value"), "CSV header");
+        } finally {
+          result.delete();
+        }
+      }
+      report.putString("export", "CSV and JSON parsed on device");
+      long strict = System.currentTimeMillis();
+      l.start(
+          strict,
+          new org.json.JSONObject(l.one("SELECT config FROM runs WHERE id=" + id))
+              .put("mode", 4)
+              .put("strict", true)
+              .toString());
+      while (Library.busy) Thread.sleep(50);
+      require(
+          l.cached.get() == 0
+              && l.count("groupset WHERE r=" + strict + " AND engine='קובץ'") == 2
+              && l.count("groupset WHERE r=" + strict + " AND engine='שמע'") == 3
+              && l.count("groupset WHERE r=" + strict + " AND engine IN ('מכשיר','קטלוג')") == 0,
+          "strict content path");
+      report.putString(
+          "strict",
+          l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + strict));
       removalChecks(l, id, ids, generated, report);
       report.putString("result", "MUSIC_CLEAN_PASS");
       status = Activity.RESULT_OK;
