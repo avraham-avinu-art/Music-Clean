@@ -176,8 +176,7 @@ final class Browser extends BaseAdapter {
   }
 
   String sortName() {
-    return (groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","מקום שניתן לפנות","סיבת הזיהוי","נפח הקבוצה"}[st.order] : labels[a.sort])
-        + (st.down ? " ↓" : " ↑");
+    return groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","מקום שניתן לפנות","סיבת הזיהוי","נפח הקבוצה"}[st.order] : labels[a.sort];
   }
 
   boolean hasFilters() {
@@ -214,7 +213,7 @@ final class Browser extends BaseAdapter {
           "אחסון",
           "פורמט",
           "רק כפילויות",
-          "אפשרויות סינון נוספות",
+          "סינון לפי פרטים נוספים",
           a.detail ? "תצוגה קומפקטית" : "תצוגה מפורטת",
           "איפוס מסננים"
         },

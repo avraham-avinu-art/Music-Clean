@@ -44,8 +44,8 @@ final class ScanWizard {
     if (!selected) locationChoices();
     if (!scope.entries.isEmpty()) {
       long n = scope.entries.values().stream().filter(p -> p.role != 2).count();
-      a.h("המיקומים שייסרקו · " + n);
-      if (wholeDevice) a.note("כל ספריית המדיה הזמינה במכשיר נבחרה. כונן שאינו מופיע ניתן לבחור כתיקייה.");
+      a.h((editing ? "מיקומי הספרייה · " : "המיקומים שייסרקו · ") + n);
+      if (wholeDevice) a.note("נבחרו כל הקבצים שמערכת Android מזהה. אם כונן חיצוני אינו מופיע, אפשר לבחור אותו בנפרד.");
 
       for (Scope.Place p : scope.entries.values()) {
         boolean tree = p.tree();
@@ -379,7 +379,7 @@ final class ScanWizard {
     }
     String config = scope.snapshot();
     a.confirm(editing ? "רענון הספרייה" : "התחלת סריקה",
-        Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "שיטת הזיהוי: " + a.modes[scope.mode] + "\nטווח השוואה: " + a.policies[scope.policy] + "\nלא יימחקו קבצים."),
+        Scope.places(config) + "\n\n" + (editing ? "המיקומים יישמרו בספרייה." : "שיטת הזיהוי: " + a.modes[scope.mode] +  "\nהשוואה: " + a.policies[scope.policy] + "\nלא יימחקו קבצים."),
         () -> {
           if (Library.busy) { a.toast("יש להמתין לסיום הפעולה"); return; }
           if (editing) scope.saveLibrary(l);
