@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import java.io.*;
 import java.util.*;
@@ -229,6 +230,9 @@ public class Smoke extends Instrumentation {
         l.one("SELECT k||'#'||full FROM files WHERE id=" + first),
         l.one("SELECT k||'#'||full FROM files WHERE id=" + second));
     require(remove.dryRun() > 0, "dry run");
+    require(
+        new Removal(l, id, Collections.singletonList(second), null).request(false) != null,
+        "system request");
     require(l.digest(generated.get(1)).size > 0, "dry run changed file");
     blocked(() -> remove.commit(false), "cancelled");
     l.sql("UPDATE files SET role=1 WHERE id=?", second);
@@ -424,6 +428,21 @@ public class Smoke extends Instrumentation {
       capture(a, "results");
       runOnMainSync(() -> a.go(a::libraryPage));
       capture(a, "library");
+      for (String q : new String[] {"B-", ""}) {
+        runOnMainSync(() -> a.browser.input.setText(q));
+        int expected = q.isEmpty() ? 8 : 5;
+        for (int i = 0; i < 80; i++) {
+          SystemClock.sleep(100);
+          waitForIdleSync();
+          if (a.browser.count == expected) break;
+        }
+        require(a.browser.count == expected, "search " + q + " got " + a.browser.count);
+      }
+      require(
+          Cases.analyze(Cases.create(l, ids.subList(0, 2)).toString()).contains("סך השירים · 2"),
+          "case import");
+      report.putString("search", "B=5 clear=8 cases=2");
+
       runOnMainSync(() -> a.go(() -> a.file(ids.get(0))));
       capture(a, "details");
       runOnMainSync(() -> a.go(a::settings));
@@ -462,6 +481,10 @@ public class Smoke extends Instrumentation {
             a.deck.start(ids, 0, false);
           });
       capture(a, "player");
+      for (int i = 0; i < 60 && !a.deck.ready; i++) {
+        SystemClock.sleep(100);
+        waitForIdleSync();
+      }
       runOnMainSync(
           () -> {
             require(a.deck.ready, "audio did not prepare");

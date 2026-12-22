@@ -65,6 +65,12 @@ public final class Clean extends Activity {
     home();
   }
 
+  @Override
+  public void onConfigurationChanged(android.content.res.Configuration c) {
+    super.onConfigurationChanged(c);
+    if (current != null) refresh();
+  }
+
   void safely(Action a) {
     try {
       a.go();
@@ -519,7 +525,7 @@ public final class Clean extends Activity {
   }
 
   String size(long n) {
-    return n <= 0 ? "לא ידוע" : Formatter.formatFileSize(this, n);
+    return n <= 0 ? "לא ידוע" : "\u2066" + Formatter.formatFileSize(this, n) + "\u2069";
   }
 
   String date(long n) {
@@ -564,6 +570,7 @@ public final class Clean extends Activity {
   }
 
   ScanWizard wizard;
+  List<Long> caseIds;
   Browser browser;
   LinearLayout rootBox;
   ScrollView scroll;
@@ -675,7 +682,10 @@ public final class Clean extends Activity {
                 () -> {
                   groups.setText(n + " קבוצות");
                   free.setText(f > 0 ? "עד " + size(f) : "אין אומדן");
-                  detail.setText(e + " עותקים זהים נוספים · " + m + " קבוצות להאזנה ולבדיקה");
+                  detail.setText(
+                      e
+                          + " עותקים זהים נוספים · "
+                          + (m == 1 ? "קבוצה אחת לבדיקה" : m + " קבוצות לבדיקה"));
                 });
           }
         });
@@ -687,6 +697,7 @@ public final class Clean extends Activity {
 
   void lab() {
     screen("כלי בדיקה מתקדמים");
+    Cases.menu(this);
     button(
         "סריקה חדשה ובחירת מנגנון",
         () -> {
@@ -817,6 +828,10 @@ public final class Clean extends Activity {
     if (result != RESULT_OK || data == null) return;
     safely(
         () -> {
+          if (code == 52 || code == 53) {
+            Cases.transfer(this, data.getData(), code == 53);
+            return;
+          }
           if (code == 50 || code == 51) {
             Backup.transfer(this, data.getData(), code == 50);
             return;
@@ -857,6 +872,11 @@ public final class Clean extends Activity {
       return;
     }
     l.start(id, config);
+    try {
+      startForegroundService(new Intent(this, ScanService.class));
+    } catch (RuntimeException unavailable) {
+      toast("המכשיר הגביל עבודה ברקע. השאירו את האפליקציה פתוחה.");
+    }
     go(this::status);
   }
 
@@ -1424,6 +1444,13 @@ public final class Clean extends Activity {
 
   void compare(List<Long> ids) {
     screen("החלטות והשוואה");
+    button(
+        "ייצוא מקרה בדיקה",
+        () ->
+            confirm(
+                "ייצוא פרטים",
+                "הקובץ כולל שמות, מיקומים והחלטות אישיות.",
+                () -> Cases.export(this, ids)));
     button("השוואת שמע", () -> go(() -> play(ids)));
     button(
         "הוספת החלטה ידנית לכל הזוגות", () -> choose("אימות ידני", verdicts, i -> review(ids, i)));
@@ -2111,7 +2138,7 @@ public final class Clean extends Activity {
 
   void reports() {
     screen("דוחות וסטטיסטיקות");
-    h(stats("count(*)") + " קבצים · " + l.count("(" + groups() + ")") + " קבוצות");
+    h(stats("count(*)") + " קבצים · " + l.count("summary WHERE r=" + r) + " קבוצות ייחודיות");
     note(
         "קריאה וגילוי "
             + run("readms")
@@ -2121,11 +2148,12 @@ public final class Clean extends Activity {
             + size(Long.parseLong("0" + run("heap")))
             + "\nנפח רשום "
             + size(Long.parseLong(stats("coalesce(sum(bytes),0)"))));
+    h("פירוט לפי שיטת זיהוי");
+    note("אותו קובץ יכול להופיע בכמה שיטות. הסיכום למעלה סופר כל קובץ פעם אחת.");
     try (Cursor c =
         l.query("SELECT engine,count(*),sum(n-1) FROM (" + groups() + ") GROUP BY engine")) {
       while (c.moveToNext())
-        note(
-            c.getString(0) + " · " + c.getLong(1) + " קבוצות · " + c.getLong(2) + " עותקים נוספים");
+        note(c.getString(0) + " · " + c.getLong(1) + " קבוצות · " + c.getLong(2) + " קבצים נוספים");
     }
     button("איכות הזיהוי במדגם הידני", () -> go(this::quality));
     h("החלטות ידניות בכל הסריקות");

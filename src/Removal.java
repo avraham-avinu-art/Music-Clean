@@ -136,7 +136,19 @@ final class Removal {
 
   private void keepers(long id) throws Exception {
     try (Cursor groups =
-        l.query("SELECT engine,g FROM groupset WHERE r=" + scan + " AND f=" + id)) {
+        l.query(
+            "SELECT engine,g FROM groupset WHERE r="
+                + scan
+                + " AND f="
+                + id
+                + " UNION ALL SELECT 'מאוחד',g FROM bundles WHERE r="
+                + scan
+                + " AND f="
+                + id
+                + " UNION ALL SELECT 'תוכן',id FROM files WHERE id="
+                + id
+                + " AND EXISTS(SELECT 1 FROM files x WHERE x.r=files.r AND x.full=files.full AND"
+                + " x.id<>files.id)")) {
       while (groups.moveToNext()) {
         boolean ok = false;
         try (Cursor others =
@@ -145,9 +157,14 @@ final class Removal {
                     + scan
                     + " AND removed=0 AND id NOT IN "
                     + selected
-                    + " AND id IN (SELECT f FROM groupset WHERE r="
-                    + scan
-                    + " AND engine=? AND g=?)",
+                    + " AND k LIKE 'com.android.externalstorage.documents/%' AND "
+                    + (groups.getString(0).equals("מאוחד")
+                        ? "?='מאוחד' AND id IN (SELECT f FROM bundles WHERE r=" + scan + " AND g=?)"
+                        : groups.getString(0).equals("תוכן")
+                            ? "?='תוכן' AND full=(SELECT full FROM files WHERE id=?)"
+                            : "id IN (SELECT f FROM groupset WHERE r="
+                                + scan
+                                + " AND engine=? AND g=?)"),
                 groups.getString(0),
                 groups.getString(1))) {
           while (others.moveToNext()) {

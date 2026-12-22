@@ -108,6 +108,7 @@ final class AudioDeck {
     int token = a.generation;
     TextView now = a.label("", 17, MINT);
     SeekBar seek = new SeekBar(a);
+    seek.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);
     seek.setContentDescription("מיקום השמעה");
     a.add(seek);
     seek.setOnSeekBarChangeListener(
@@ -149,7 +150,14 @@ final class AudioDeck {
             if (ready) {
               seek.setMax(player.getDuration());
               seek.setProgress(player.getCurrentPosition());
-              now.setText(name + "\n" + a.time(seek.getProgress()) + " / " + a.time(seek.getMax()));
+              now.setText(
+                  name
+                      + "\n"
+                      + "\u2066"
+                      + a.time(seek.getProgress())
+                      + " / "
+                      + a.time(seek.getMax())
+                      + "\u2069");
             } else now.setText("בחרו קובץ להשמעה");
             a.ui.postDelayed(this, 350);
           }

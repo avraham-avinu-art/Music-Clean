@@ -3,12 +3,15 @@
  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
  <application android:theme="@style/Clean" android:allowBackup="false" android:supportsRtl="true" android:label="Music Clean" android:icon="@drawable/logo">
+  <service android:name="com.musicupdater.app.ScanService" android:foregroundServiceType="dataSync" android:exported="false"/>
   <provider android:name="androidx.core.content.FileProvider" android:authorities="org.musicclean.local.files" android:exported="false" android:grantUriPermissions="true">
    <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/music_file_paths"/>
   </provider>
   <provider android:name="com.musicupdater.app.MediaDocument" android:authorities="org.musicclean.local.media" android:exported="false"/>
-  <activity android:name="com.musicupdater.app.Clean" android:exported="true" android:windowSoftInputMode="adjustResize">
+  <activity android:name="com.musicupdater.app.Clean" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|fontScale" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
  </application>

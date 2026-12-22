@@ -22,7 +22,7 @@ final class Backup {
                     .putExtra(Intent.EXTRA_TITLE, "Music-Clean-backup.json"),
                 50));
     a.button(
-        "שחזור מגיבוי",
+        "שחזור מגיבוי או מדוח JSON של 0.2",
         () ->
             a.confirm(
                 "שחזור נתונים",
@@ -52,6 +52,52 @@ final class Backup {
         o.put(table, rows);
       }
     return o;
+  }
+
+  // 0.2 exported one array of table rows. Never restore its file ids or actions.
+  static JSONObject legacy(JSONArray data) throws Exception {
+    JSONObject result = new JSONObject().put("format", "music-clean-1");
+    for (String table : tables) result.put(table, new JSONArray());
+    boolean scan = false;
+    for (int i = 0; i < data.length(); i++) {
+      JSONObject row = data.getJSONObject(i);
+      switch (row.getString("table")) {
+        case "runs":
+          if (scan) throw new IOException();
+          scan = true;
+          Scope scope = new Scope();
+          scope.load(new JSONObject(row.getString("config")).getJSONArray("roots"));
+          result
+              .getJSONArray("sets")
+              .put(
+                  new JSONArray()
+                      .put("סריקה מיובאת " + row.getLong("id"))
+                      .put(scope.list().toString()));
+          for (Scope.Place p : scope.entries.values())
+            if (p.role == 1) result.getJSONArray("protected").put(new JSONArray().put(p.uri));
+          break;
+        case "decisions":
+          result
+              .getJSONArray("decisions")
+              .put(
+                  new JSONArray()
+                      .put(row.getString("a"))
+                      .put(row.getString("b"))
+                      .put(row.getString("value")));
+          break;
+        case "experiments":
+          result
+              .getJSONArray("experiments")
+              .put(
+                  new JSONArray()
+                      .put(row.getString("name"))
+                      .put(row.getLong("delta"))
+                      .put(row.getInt("norm")));
+          break;
+      }
+    }
+    if (!scan) throw new IOException();
+    return result;
   }
 
   static void restore(Clean a, JSONObject o) throws Exception {
@@ -100,7 +146,10 @@ final class Backup {
     } finally {
       l.db.endTransaction();
     }
-    l.prefs.edit().putString("prefer", o.optString("prefer", "")).apply();
+    l.prefs
+        .edit()
+        .putString("prefer", o.optString("prefer", l.prefs.getString("prefer", "")))
+        .apply();
   }
 
   static void transfer(Clean a, Uri u, boolean save) {
@@ -121,7 +170,9 @@ final class Backup {
                   b.append(buf, 0, n);
                   if (b.length() > 8000000) throw new IOException();
                 }
-                restore(a, new JSONObject(b.toString()));
+                Object input = new JSONTokener(b.toString()).nextValue();
+                restore(
+                    a, input instanceof JSONArray ? legacy((JSONArray) input) : (JSONObject) input);
               }
             a.ui.post(
                 () -> a.toast(save ? "הגיבוי נשמר" : "הנתונים שוחזרו. בדקו את הרשאות המיקומים."));

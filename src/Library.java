@@ -17,7 +17,7 @@ import org.json.*;
 
 final class Library {
   static final String VERSION =
-      "aed7bb06a4e52234ab20d396cc19e645536141d6 / 26e430dca8c2 / c9df101c0219";
+      "aed7bb06a4e52234ab20d396cc19e645536141d6 / 26e430dca8c2 / c9df101c0219 / search2";
   static final ExecutorService worker = Executors.newSingleThreadExecutor();
   static volatile boolean busy, paused, stop;
   static volatile String progress = "";
@@ -165,8 +165,12 @@ final class Library {
       vol = k.substring(k.indexOf('/') + 1, colon);
       folder = k.substring(0, Math.max(colon + 1, k.lastIndexOf('/')));
     }
-    for (String x : exclusions) if (under(k, x)) return;
-    for (String x : protectedRoots) if (under(k.toLowerCase(Locale.ROOT), x)) role = 1;
+    for (String x : exclusions)
+      if (under(k.toLowerCase(Locale.ROOT), x.toLowerCase(Locale.ROOT)) || u.toString().equals(x))
+        return;
+    for (String x : protectedRoots)
+      if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
+        role = 1;
     if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
@@ -191,6 +195,12 @@ final class Library {
   }
 
   void tree(Uri root, int role, boolean deep) throws Exception {
+    if ("media".equals(root.getAuthority())
+        && root.getPathSegments().size() == 4
+        && root.getPathSegments().get(1).equals("audio")) {
+      media(root.getPathSegments().get(0), root);
+      return;
+    }
     boolean folder = DocumentsContract.isTreeUri(root) && root.getPathSegments().size() == 2;
     if (!folder) {
       DocumentFile d = DocumentFile.fromSingleUri(ctx, root);
@@ -249,7 +259,11 @@ final class Library {
   }
 
   void media(String volume) throws Exception {
-    Uri base = MediaStore.Audio.Media.getContentUri(volume);
+    media(volume, null);
+  }
+
+  void media(String volume, Uri item) throws Exception {
+    Uri base = item == null ? MediaStore.Audio.Media.getContentUri(volume) : item;
     String version = null;
     try {
       version = MediaStore.getVersion(ctx, volume);
@@ -425,7 +439,24 @@ final class Library {
       t = AudioMetadata.fromJson(cache);
       rate = new JSONObject(cache).optLong("rate");
     }
-    if (DocumentsContract.isDocumentUri(ctx, u)) {
+    if ("media".equals(u.getAuthority())) {
+      try (Cursor current =
+          resolver.query(
+              u,
+              new String[] {"_size", "date_modified", "generation_modified"},
+              null,
+              null,
+              null)) {
+        if (current == null
+            || !current.moveToFirst()
+            || current.getLong(0) != h.size
+            || current.getLong(1) * 1000 != num(c, "modified"))
+          throw new IOException("הקובץ השתנה במהלך הסריקה");
+        String stamp = one("SELECT stamp FROM revisions WHERE f=" + id);
+        if (!stamp.isEmpty() && !stamp.endsWith("|" + current.getLong(2)))
+          throw new IOException("גרסת הקובץ השתנתה");
+      }
+    } else if (DocumentsContract.isDocumentUri(ctx, u)) {
       try (Cursor now =
           resolver.query(u, new String[] {"_size", "last_modified"}, null, null, null)) {
         if (now == null
@@ -435,6 +466,10 @@ final class Library {
           throw new IOException("הקובץ השתנה בזמן הקריאה");
       }
     }
+    Song searchSong = song(c);
+    searchSong.title = t.title;
+    searchSong.artist = t.artist;
+    searchSong.album = t.album;
     String text =
         s(c, "name")
             + " "
@@ -464,6 +499,8 @@ final class Library {
         text
             + " "
             + MusicIdentity.normalize(text)
+            + " "
+            + SongSearch.document(searchSong)
             + " "
             + MusicIdentity.candidateArtistKeys(
                 MusicIdentity.profile(t.title, t.artist, t.album, s(c, "name"))),

@@ -35,6 +35,7 @@ final class Browser extends BaseAdapter {
   String sql;
   String[] args;
   TextView counter;
+  EditText input;
   Runnable search;
   static final int PAGE = 48;
 
@@ -123,7 +124,7 @@ final class Browser extends BaseAdapter {
       a.add(actions);
     }
     LinearLayout line = a.row();
-    EditText input = a.field("חיפוש שיר, אמן או תיקייה", st.term);
+    input = a.field("חיפוש שיר, אמן או תיקייה", st.term);
     a.page.removeView(input);
     a.equal(line, input);
     TextView clear = chip("×", () -> input.setText(""));
@@ -171,7 +172,7 @@ final class Browser extends BaseAdapter {
             st.field.isEmpty() && st.level < 0 && a.filter.isEmpty() ? "סינון" : "סינון ✓",
             this::filter));
     a.add(bar);
-    a.selection();
+    if (!groups) a.selection();
     counter = a.label("טוען…", 14, SOFT);
     a.scroll.removeView(a.page);
     a.rootBox.removeView(a.scroll);
@@ -317,8 +318,8 @@ final class Browser extends BaseAdapter {
                 + " AND EXISTS(SELECT 1 FROM bundles b JOIN files x ON x.id=b.f WHERE b.r=summary.r"
                 + " AND b.g=summary.g AND (x.search LIKE ? OR x.search LIKE ? OR x.name LIKE ?))"
             : "SELECT * FROM (SELECT *,coalesce((SELECT group_concat(DISTINCT engine) FROM groupset"
-                  + " WHERE f=files.id),'') matches,coalesce((SELECT available FROM collection"
-                  + " WHERE f=files.id),1) online FROM files WHERE "
+                + " WHERE f=files.id),'') matches,coalesce((SELECT available FROM collection"
+                + " WHERE f=files.id),1) online FROM files WHERE "
                 + base()
                 + ") WHERE (search LIKE ? OR search LIKE ? OR name LIKE ?) AND format LIKE ? AND"
                 + " folder LIKE ? AND volume LIKE ? AND matches LIKE ? "
@@ -326,6 +327,14 @@ final class Browser extends BaseAdapter {
                 + (st.field.isEmpty()
                     ? ""
                     : st.field.equals("matches") ? " AND matches<>''" : " AND " + st.field + "=?");
+    if (library)
+      search =
+          search.replace(
+              "groupset WHERE f=files.id",
+              "groupset WHERE f IN (SELECT other.id FROM files other WHERE other.r="
+                  + run
+                  + " AND other.k=files.k AND other.full=files.full AND other.removed=0)");
+    String querySql = search;
     List<String> bind =
         new ArrayList<>(Arrays.asList("%" + term + "%", "%" + term + "%", "%" + term + "%"));
     if (!groups) {
@@ -339,12 +348,12 @@ final class Browser extends BaseAdapter {
           if (!normalized.isEmpty()) bind.set(1, "%" + normalized + "%");
           String[] params = bind.toArray(new String[0]);
           try {
-            int n = Integer.parseInt(l.one("SELECT count(*) FROM (" + search + ")", params));
+            int n = Integer.parseInt(l.one("SELECT count(*) FROM (" + querySql + ")", params));
             a.ui.post(
                 () -> {
                   if (a.browser != this || token != serial) return;
                   count = n;
-                  sql = search + " ORDER BY " + order + direction + ",id";
+                  sql = querySql + " ORDER BY " + order + direction + ",id";
                   args = params;
                   counter.setText(
                       n == 0
@@ -543,7 +552,9 @@ final class Browser extends BaseAdapter {
           if (groups) open(pos);
           else if (t != null) {
             List<Long> ids = new ArrayList<>();
-            for (Item x : cache.get(pos / PAGE)) ids.add(x.id);
+            List<Item> current = cache.get(pos / PAGE);
+            if (current == null) return;
+            for (Item x : current) ids.add(x.id);
             a.deck.start(ids, pos % PAGE, false);
           }
         });

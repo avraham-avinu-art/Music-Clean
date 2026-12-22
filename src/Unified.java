@@ -86,6 +86,9 @@ final class Unified {
   // Consume whole source groups, never connected components. Disjoint groups
   // get one summary each. Overlapping links remain visible for review only.
   static void build(Library l, long r) throws Exception {
+    boolean cross =
+        new org.json.JSONObject(l.one("SELECT config FROM runs WHERE id=" + r)).getInt("policy")
+            == 3;
     l.db.beginTransactionNonExclusive();
     try {
       l.sql("DELETE FROM summary WHERE r=?", r);
@@ -109,6 +112,7 @@ final class Unified {
           accept(
               l,
               r,
+              cross,
               "SELECT f FROM groupset WHERE r=? AND engine=? AND g=?",
               c.getInt(2),
               "" + r,
@@ -123,15 +127,16 @@ final class Unified {
                   + " AND kind IN ('פרטים','צליל') ORDER BY a,b")) {
         while (c.moveToNext()) {
           check();
-          accept(l, r, "SELECT " + c.getLong(0) + " f UNION ALL SELECT " + c.getLong(1), 2);
+          accept(l, r, cross, "SELECT " + c.getLong(0) + " f UNION ALL SELECT " + c.getLong(1), 2);
         }
       }
       l.sql(
           "INSERT INTO summary SELECT b.r,g,count(*),sum(bytes),CASE WHEN level=0 THEN"
-              + " min(count(*)-1,sum(role=0)) ELSE 0 END,CASE WHEN level=0 THEN sum(CASE WHEN"
-              + " role=0 THEN bytes ELSE 0 END)-CASE WHEN max(role)=0 THEN max(bytes) ELSE 0 END"
-              + " ELSE 0 END,level,min(coalesce(nullif(title,''),name)),min(artist) FROM bundles b"
-              + " JOIN files ON f=id WHERE b.r=? GROUP BY b.r,g HAVING count(*)>1",
+              + " min(count(*)-1,sum(role=0)) ELSE 0 END,CASE WHEN level=0 AND min(k LIKE"
+              + " 'com.android.externalstorage.documents/%') THEN sum(CASE WHEN role=0 THEN bytes"
+              + " ELSE 0 END)-CASE WHEN max(role)=0 THEN max(bytes) ELSE 0 END ELSE 0"
+              + " END,level,min(coalesce(nullif(title,''),name)),min(artist) FROM bundles b JOIN"
+              + " files ON f=id WHERE b.r=? GROUP BY b.r,g HAVING count(*)>1",
           r);
       l.db.setTransactionSuccessful();
     } finally {
@@ -139,7 +144,7 @@ final class Unified {
     }
   }
 
-  static void accept(Library l, long r, String set, int level, String... args) {
+  static void accept(Library l, long r, boolean cross, String set, int level, String... args) {
     String eligible =
         " FROM files WHERE r="
             + r
@@ -149,8 +154,7 @@ final class Unified {
             + " f=id)";
     long group;
     try (Cursor c = l.query("SELECT min(id),count(*),min(role),max(role)" + eligible, args)) {
-      if (!c.moveToFirst() || c.getLong(1) < 2 || l.policy == 3 && c.getInt(2) == c.getInt(3))
-        return;
+      if (!c.moveToFirst() || c.getLong(1) < 2 || cross && c.getInt(2) == c.getInt(3)) return;
       group = c.getLong(0);
     }
     l.sql("INSERT INTO bundles SELECT r," + group + ",id," + level + eligible, (Object[]) args);
