@@ -173,7 +173,7 @@ final class Browser extends BaseAdapter {
   }
 
   String sortName() {
-    return (groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","נפח לפינוי","סוג התאמה","נפח הקבוצה"}[st.order] : labels[a.sort])
+    return (groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","מקום שניתן לפנות","סיבת הזיהוי","נפח הקבוצה"}[st.order] : labels[a.sort])
         + (st.down ? " ↓" : " ↑");
   }
 
@@ -183,7 +183,7 @@ final class Browser extends BaseAdapter {
   }
 
   void sortMenu() {
-    String[] values = groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","נפח לפינוי","סוג התאמה","נפח הקבוצה"} : labels;
+    String[] values = groups ? new String[]{"שם השיר","שם האמן","מספר עותקים","מקום שניתן לפנות","סיבת הזיהוי","נפח הקבוצה"} : labels;
     a.choose("מיון לפי", values, i -> {
       if (groups) st.order=i; else a.sort=i;
       a.choose("סדר התצוגה", new String[]{"סדר עולה (א–ת / מהקטן לגדול)","סדר יורד (ת–א / מהגדול לקטן)"}, j -> {
@@ -197,8 +197,8 @@ final class Browser extends BaseAdapter {
   void filter() {
     if (groups) {
       a.choose(
-          "סוג התאמה",
-          new String[] {"כל הקבוצות", "קבצים זהים", "שמע זהה לפי חתימה", "לבדיקה"},
+          "סיבת הזיהוי",
+          new String[] {"כל הקבוצות", "קבצים זהים", "תוכן שמע זהה", "לבדיקה"},
           i -> {
             st.level = i - 1;
             a.refresh();
@@ -206,7 +206,7 @@ final class Browser extends BaseAdapter {
       return;
     }
     a.choose(
-        "סינון ותצוגה",
+        "סינון הרשימה",
         new String[] {
           "אמן",
           "אלבום",
