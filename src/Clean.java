@@ -36,7 +36,7 @@ public final class Clean extends Activity {
 
   Action current;
   final Deque<Action> stack = new ArrayDeque<>();
-  static final int INK = 0xfff0f5f5, SOFT = 0xffaebfc5, MINT = 0xff80e3c9, PANEL = 0xff192a30;
+  static final int INK = 0xffedf4ff, SOFT = 0xffadc1da, MINT = 0xff5ce3c4, PANEL = 0xff18273c;
   final String[] modes = {"כללי מניעת הורדות כפולות", "כללי קיבוץ שירים לקטלוג", "בדיקה מקיפה (מומלץ)", "בדיקה מקיפה והשוואת השיטות", "קבצים ותוכן MP3 זהים בלבד"};
   final String[] modeHelp = {
     "משחזרת את בדיקת הכפילויות של Music Schmil בזמן הורדה: תוכן, פרטי שיר ודמיון שמע. ההתאמה הראשונה משמשת בכל שלב.",
@@ -179,7 +179,7 @@ public final class Clean extends Activity {
 
   void add(View v) {
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(3), 0, dp(3));
+    p.setMargins(0, dp(4), 0, dp(4));
     page.addView(v, p);
   }
 
@@ -223,9 +223,9 @@ public final class Clean extends Activity {
     b.setStateListAnimator(null);
     b.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
     b.setBackground(surface(PANEL));
-    b.setPadding(dp(14), dp(9), dp(14), dp(9));
-    b.setMinHeight(dp(48));
-    b.setOnFocusChangeListener((v, f) -> v.setBackground(surface(f ? 0xff31534e : PANEL)));
+    b.setPadding(dp(16), dp(13), dp(16), dp(13));
+    b.setMinHeight(dp(50));
+    b.setOnFocusChangeListener((v, f) -> v.setBackground(surface(f ? 0xff31566c : PANEL)));
     b.setOnClickListener(v -> safely(a));
     add(b);
     return b;
@@ -348,7 +348,7 @@ public final class Clean extends Activity {
         : title.equals("כפילויות") ? 2 : title.equals("הגדרות") ? 3 : -1;
     LinearLayout root = rootBox = row();
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(0xff0f191e);
+    root.setBackgroundColor(0xff0c1421);
     root.setOnApplyWindowInsetsListener(
         (v, i) -> {
           Insets x =
@@ -388,7 +388,7 @@ public final class Clean extends Activity {
     scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout nav = row();
-    nav.setBackgroundColor(0xff17262c);
+    nav.setBackgroundColor(0xff121e30);
     nav.setPadding(dp(4), dp(7), dp(4), dp(7));
     root.addView(nav, -1, -2);
     if (!title.equals("נגן מוזיקה") && !title.equals("השוואת שמע")) deck.attach(root); else deck.mini = null;
