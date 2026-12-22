@@ -1,0 +1,6 @@
+rows scopes cross memberships old_ms indexed_ms
+100 1 False 93 10.59 3.37
+1000 9 True 312 17.49 4.96
+10000 1 False 9393 357.82 172.82
+50000 100 False 46025 2211.07 548.83
+50000 1 True 16044 2919.92 574.21

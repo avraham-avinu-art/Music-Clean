@@ -1,0 +1,44 @@
+local:0 אור חדש אהרן רזאל 180000 [a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרנ רזאל, a:field:אור, a:full-title:אור חדש, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:phrase:אור חדש, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:ארחדש, a:אהרנרזאל] [t:clean:אר, t:duration:18, t:duration:19, t:edition:אור חדש, t:end:hds, t:fields:אהרנ אור חדש רזאל, t:recording-exact:אור חדש, t:recording:אור, t:subject:ארחדש, t:term:אור, t:word:אר, t:word:חדש]
+local:1 חדש אור אהרן רזאל 181000 [a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרנ רזאל, a:field:אור, a:full-title:חדש אור, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:phrase:חדש אור, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:חדשאר, a:אהרנרזאל] [t:clean:אר, t:duration:18, t:duration:19, t:edition:חדש אור, t:end:br, t:fields:אהרנ אור חדש רזאל, t:recording-exact:חדש אור, t:recording:אור, t:subject:חדשאר, t:term:אור, t:word:אר, t:word:חדש]
+local:1 local:0 DIFFERENT:0:title_or_artist_conflict true 28
+local:2 אור חדש לייב אהרן רזאל 182000 [a:caption-core:ארלב, a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרנ רזאל, a:field:אור לייב, a:full-title:אור חדש לייב, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:phrase:אור חדש, a:phrase:חדש לייב, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:ארחדש, a:אהרנרזאל] [t:caption:ארלב, t:clean:ארלב, t:duration:18, t:duration:19, t:edition:אור חדש לייב, t:end:hds, t:fields:אהרנ אור חדש לייב רזאל, t:recording-exact:אור חדש לייב, t:recording-full:אור לייב, t:recording-prefix:אור לייב, t:recording:אור לייב, t:subject:ארחדש, t:term:אור, t:term:לייב, t:word:אר, t:word:חדש]
+local:2 local:0 POSSIBLE:69:version_conflict true 7
+local:2 local:1 DIFFERENT:0:title_or_artist_conflict false 8
+local:3 אור חדש 2024 אהרן רזאל 183000 [a:caption-core:אר2024, a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרנ רזאל, a:field:אור 2024, a:full-title:אור חדש 2024, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:phrase:אור חדש, a:phrase:חדש 2024, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:ארחדש2024, a:אהרנרזאל] [t:caption:אר2024, t:clean:אר, t:duration:18, t:duration:19, t:edition:אור חדש 2024, t:fields:2024 אהרנ אור חדש רזאל, t:recording-exact:אור חדש 2024, t:recording:אור, t:subject:ארחדש2024, t:term:2024, t:term:אור, t:word:2024, t:word:אר, t:word:חדש]
+local:3 local:0 DIFFERENT:0:title_or_artist_conflict true 19
+local:3 local:1 DIFFERENT:0:title_or_artist_conflict true 19
+local:3 local:2 DIFFERENT:0:title_or_artist_conflict true 8
+local:4 אור חדש 2025 אהרן רזאל 184000 [a:caption-core:אר2025, a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרנ רזאל, a:field:אור 2025, a:full-title:אור חדש 2025, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:phrase:אור חדש, a:phrase:חדש 2025, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:ארחדש2025, a:אהרנרזאל] [t:caption:אר2025, t:clean:אר, t:duration:18, t:duration:19, t:edition:אור חדש 2025, t:fields:2025 אהרנ אור חדש רזאל, t:recording-exact:אור חדש 2025, t:recording:אור, t:subject:ארחדש2025, t:term:2025, t:term:אור, t:word:2025, t:word:אר, t:word:חדש]
+local:4 local:0 DIFFERENT:0:title_or_artist_conflict true 19
+local:4 local:1 DIFFERENT:0:title_or_artist_conflict true 19
+local:4 local:2 DIFFERENT:0:title_or_artist_conflict true 7
+local:4 local:3 DIFFERENT:0:title_or_artist_conflict false 20
+local:5 אור חדש אהרון רזאל 185000 [a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:אהרונ רזאל, a:field:אור, a:full-title:אור חדש, a:i:2:אר, a:ner:אהרנ רזאל, a:p:hrbn rzl, a:p:hrn rzl, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרונ רזאל, a:phrase:אור חדש, a:recording-weak:אהרונ רזל, a:recording:אהרונ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל, a:subject:ארחדש, a:אהרונרזאל] [t:clean:אר, t:duration:18, t:duration:19, t:edition:אור חדש, t:end:hds, t:fields:אהרונ אור חדש רזאל, t:recording-exact:אור חדש, t:recording:אור, t:subject:ארחדש, t:term:אור, t:word:אר, t:word:חדש]
+local:5 local:0 POSSIBLE:89:short_or_generic_identity true 23
+local:5 local:1 DIFFERENT:0:title_or_artist_conflict true 23
+local:5 local:2 POSSIBLE:69:version_conflict true 7
+local:5 local:3 DIFFERENT:0:title_or_artist_conflict true 19
+local:5 local:4 DIFFERENT:0:title_or_artist_conflict true 20
+local:6 אור חדש Aharon Razel 186000 [a:aharonrazel, a:credit-word:aharon, a:credit-word:razel, a:credit:aharonrazel, a:field:aharon razel, a:field:אור, a:full-title:אור חדש, a:i:2:ar, a:ner:אהרנ רזאל, a:p:hrn rzl, a:person:aharonrazel, a:phonetic:aharonrazel, a:phrase:aharon razel, a:phrase:אור חדש, a:recording:aharon razel, a:spelling:aharon razel, a:stem:aharonrazel, a:stem:אהרנרזאל, a:subject:ארחדש] [t:clean:אר, t:duration:18, t:duration:19, t:edition:אור חדש, t:end:hds, t:fields:aharon razel אור חדש, t:recording-exact:אור חדש, t:recording:אור, t:subject:ארחדש, t:term:אור, t:word:אר, t:word:חדש]
+local:6 local:0 POSSIBLE:89:short_or_generic_identity true 22
+local:6 local:1 DIFFERENT:0:title_or_artist_conflict true 23
+local:6 local:2 POSSIBLE:69:version_conflict true 7
+local:6 local:3 DIFFERENT:0:title_or_artist_conflict true 19
+local:6 local:4 DIFFERENT:0:title_or_artist_conflict true 19
+local:6 local:5 POSSIBLE:89:short_or_generic_identity true 24
+local:7  אהרן רזאל 187000 [a:credit-word:הרנ, a:credit-word:רזל, a:credit:אהרנרזאל, a:field:, a:field:אהרנ רזאל, a:ner:אהרנ רזאל, a:person:אהרנרזאל, a:phonetic:אהרנרזל, a:phrase:אהרנ רזאל, a:recording-weak:אהרנ רזל, a:recording:אהרנ רזאל, a:spelling:הרנ רזל, a:stem:אהרנרזאל] [t:duration:18, t:duration:19, t:fields:אהרנ רזאל]
+local:7 local:0 DIFFERENT:0:title_or_artist_conflict false 18
+local:7 local:1 DIFFERENT:0:title_or_artist_conflict false 18
+local:7 local:2 DIFFERENT:0:title_or_artist_conflict false 7
+local:7 local:3 DIFFERENT:0:title_or_artist_conflict false 19
+local:7 local:4 DIFFERENT:0:title_or_artist_conflict false 19
+local:7 local:5 DIFFERENT:0:title_or_artist_conflict false 19
+local:7 local:6 DIFFERENT:0:title_or_artist_conflict false 20
+local:0 smart=7 exact=1
+local:1 smart=7 exact=2
+local:2 smart=4 exact=3
+local:3 smart=4 exact=4
+local:4 smart=7 exact=5
+local:5 smart=7 exact=6
+local:6 smart=7 exact=7
+local:7 smart=8 exact=8

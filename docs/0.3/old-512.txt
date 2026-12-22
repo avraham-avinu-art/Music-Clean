@@ -1,0 +1,2 @@
+compact=true largest=37321 rows=50000 smart=45000 elapsed_ms=818910 heap_at_end_MiB=106
+exit 0 elapsed_s 819.22 combined_compile_and_run_cpu_s 1023.357 max_child_rss_kib 625040

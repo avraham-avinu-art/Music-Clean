@@ -1,0 +1,7 @@
+SQLite 3.53.1
+{"rows": 100, "insert_ms": 4.7, "db_bytes": 192512, "search_ms": 0.439, "size_sort_ms": 0.764, "group_ms": 0.042}
+{"rows": 1000, "insert_ms": 27.76, "db_bytes": 962560, "search_ms": 0.812, "size_sort_ms": 5.122, "group_ms": 0.152}
+{"rows": 10000, "insert_ms": 530.3, "db_bytes": 8728576, "search_ms": 8.088, "size_sort_ms": 66.265, "group_ms": 1.278}
+{"rows": 20000, "insert_ms": 698.27, "db_bytes": 17281024, "search_ms": 12.11, "size_sort_ms": 76.725, "group_ms": 1.737}
+{"rows": 50000, "insert_ms": 2813.68, "db_bytes": 43057152, "search_ms": 41.431, "size_sort_ms": 242.255, "group_ms": 6.371}
+cpu_seconds 5.655 peak_rss_kib 14080

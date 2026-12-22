@@ -1,0 +1,6 @@
+ordered exact + smart parity seed=0 rows=305 largest=302
+ordered exact + smart parity seed=1 rows=305 largest=301
+ordered exact + smart parity seed=2 rows=305 largest=304
+ordered exact + smart parity seed=3 rows=305 largest=302
+ordered exact + smart parity seed=4 rows=305 largest=304
+ordered exact + smart parity seed=5 rows=305 largest=303

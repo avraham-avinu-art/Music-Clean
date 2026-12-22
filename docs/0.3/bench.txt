@@ -1,0 +1,10 @@
+build/bench.52obny
+compact=true largest=2 rows=100 smart=90 elapsed_ms=1971 heap_at_end_MiB=15
+compact=true largest=11 rows=1000 smart=900 elapsed_ms=3568 heap_at_end_MiB=21
+compact=true largest=201 rows=10000 smart=9000 elapsed_ms=30281 heap_at_end_MiB=83
+compact=true largest=558 rows=20000 smart=18000 elapsed_ms=115925 heap_at_end_MiB=24
+compact=false largest=100 rows=100 smart=90 elapsed_ms=510 heap_at_end_MiB=11
+compact=false largest=1000 rows=1000 smart=900 elapsed_ms=2064 heap_at_end_MiB=90
+compact=false largest=10000 rows=10000 smart=9000 elapsed_ms=39300 heap_at_end_MiB=168
+compact=false largest=20000 rows=20000 smart=18000 elapsed_ms=97947 heap_at_end_MiB=794
+All ordered membership vectors identical

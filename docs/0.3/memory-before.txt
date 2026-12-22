@@ -1,0 +1,16 @@
+Exception in thread "main" java.lang.OutOfMemoryError: Java heap space
+	at java.base/java.util.regex.Pattern.matcher(Pattern.java:1180)
+	at com.musicupdater.app.MusicIdentity.batchMatcher(MusicIdentity.java:86)
+	at com.musicupdater.app.CatalogDuplicateMatch.clean(CatalogDuplicateMatch.java:28)
+	at com.musicupdater.app.CatalogDuplicateMatch.addName(CatalogDuplicateMatch.java:142)
+	at com.musicupdater.app.CatalogDuplicateMatch.names(CatalogDuplicateMatch.java:137)
+	at com.musicupdater.app.CatalogDuplicateMatch.captionMatch(CatalogDuplicateMatch.java:755)
+	at com.musicupdater.app.CatalogDuplicateMatch.compatible(CatalogDuplicateMatch.java:961)
+	at com.musicupdater.app.RecordingGroups.compile(RecordingGroups.java:126)
+	at com.musicupdater.app.RecordingGroups.compile(RecordingGroups.java:44)
+	at com.musicupdater.app.RecordingGroups.compile(RecordingGroups.java:39)
+	at com.musicupdater.app.BuildDuplicateIndex.compile(BuildDuplicateIndex.java:19)
+	at com.musicupdater.app.Partitions.flush(Partitions.java:126)
+	at com.musicupdater.app.Partitions.compile(Partitions.java:115)
+	at com.musicupdater.app.Measure.main(Measure.java:42)
+exit 1 elapsed_s 236.857 combined_compile_and_run_cpu_s 393.215 max_child_rss_kib 217176

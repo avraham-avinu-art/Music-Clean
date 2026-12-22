@@ -1,0 +1,7 @@
+SQLite 3.53.1
+{"rows": 100, "insert_ms": 6.84, "db_bytes": 204800, "count_old_ms": 0.21, "count_new_ms": 0.009, "list_ms": 0.374, "sort_new_ms": 0.654, "search_new_ms": 0.19, "search_ms": 0.209, "size_sort_ms": 0.932, "group_ms": 0.05}
+{"rows": 1000, "insert_ms": 21.52, "db_bytes": 974848, "count_old_ms": 0.745, "count_new_ms": 0.029, "list_ms": 0.249, "sort_new_ms": 2.881, "search_new_ms": 0.469, "search_ms": 0.434, "size_sort_ms": 5.317, "group_ms": 0.167}
+{"rows": 10000, "insert_ms": 269.08, "db_bytes": 8740864, "count_old_ms": 12.889, "count_new_ms": 0.524, "list_ms": 0.388, "sort_new_ms": 42.276, "search_new_ms": 8.334, "search_ms": 7.968, "size_sort_ms": 59.167, "group_ms": 1.316}
+{"rows": 20000, "insert_ms": 551.99, "db_bytes": 17293312, "count_old_ms": 26.356, "count_new_ms": 1.112, "list_ms": 0.412, "sort_new_ms": 52.044, "search_new_ms": 16.173, "search_ms": 16.143, "size_sort_ms": 71.856, "group_ms": 2.508}
+{"rows": 50000, "insert_ms": 1508.14, "db_bytes": 43069440, "count_old_ms": 65.466, "count_new_ms": 2.708, "list_ms": 0.388, "sort_new_ms": 193.029, "search_new_ms": 39.065, "search_ms": 39.302, "size_sort_ms": 246.601, "group_ms": 6.384}
+cpu_seconds 9.146 peak_rss_kib 14336
