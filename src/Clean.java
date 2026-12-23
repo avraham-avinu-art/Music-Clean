@@ -716,38 +716,28 @@ public final class Clean extends Activity {
   }
 
   void lab() {
-    screen("בדיקות והשוואת מנגנונים");
-    button(
-        "סריקה חדשה ובחירת מנגנון",
-        () -> {
-          fresh();
-          if (!busy) go(wizard::options);
-        });
-    technical("גרסת המנוע והמילון", VERSION);
-
+    screen("בדיקות והשוואות");
+    note("כאן בודקים תוצאות סריקות קיימות. כדי לבחור סריקה מותאמת אישית, פתחו סריקה חדשה.");
+    button("סריקה חדשה ובחירת סוג הסריקה", this::fresh);
     if (r == 0) {
-      note("אפשר להגדיר ולשמור ניסויים כבר עכשיו. כדי להריץ השוואה מול מנגנוני המקור, יש לבצע סריקה תחילה.");
+      note("לאחר ביצוע סריקה תוכלו להשוות את מנגנוני הזיהוי ולצפות בדוחות.");
       return;
     }
-    button(
-        "השוואת מנגנונים",
-        () -> {
-          offset = 0;
-          go(this::compareEngines);
-        });
-    button(
-        "תוצאות מקור לפי מנגנון",
-        () -> {
-          offset = 0;
-          go(this::rawGroups);
-        });
-
-    button("דוחות, מדדים וייצוא", () -> go(this::reports));
-    button(
-        "איפוס תצורות ניסוי",
-        () ->
-            confirm(
-                "איפוס ניסויים", "הדוחות הקודמים יישמרו.", () -> l.sql("DELETE FROM experiments")));
+    h("בדיקת התוצאות");
+    LinearLayout first = row();
+    TextView compare = text("השוואת מנגנונים", 15, INK, medium);
+    compare.setBackground(surface(PANEL));
+    compare.setPadding(dp(10), dp(12), dp(10), dp(12));
+    compare.setOnClickListener(v -> { offset = 0; go(this::compareEngines); });
+    equal(first, compare);
+    TextView source = text("תוצאות לפי מנגנון", 15, INK, medium);
+    source.setBackground(surface(PANEL));
+    source.setPadding(dp(10), dp(12), dp(10), dp(12));
+    source.setOnClickListener(v -> { offset = 0; go(this::rawGroups); });
+    equal(first, source);
+    add(first);
+    button("דוחות ומדדי סריקה", () -> go(this::reports));
+    technical("גרסת המנוע", VERSION);
   }
 
   void technical(String name, String detail) {
