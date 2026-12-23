@@ -723,6 +723,23 @@ public class Smoke extends Instrumentation {
           l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio opt-out emitted audio group");
 
+      checkpoint("fuzzy evidence diagnostics");
+      require(Trials.textSimilarity("שלום", "שלום", 1) == 100,
+          "identical normalized titles must score 100");
+      require(Trials.textSimilarity("שלום", "שלומ", 1) < 100,
+          "different titles must not score exact");
+      require(Trials.textSimilarity("", "שלום", 1) == -1,
+          "missing title must remain unknown");
+      org.json.JSONObject fuzzy = new org.json.JSONObject()
+          .put("artist", 0).put("title", 100).put("filename", 0)
+          .put("album", 0).put("duration", 0).put("date", 0)
+          .put("size", 0).put("threshold", 60).put("similarity", 70);
+      org.json.JSONObject breakdown = Trials.evidenceDetail(fuzzy,
+          new String[]{"", "שלום", "", ""}, new String[]{"", "שלומ", "", ""},
+          1, 0, 0, 0, 0, 0, 0, 0, 10);
+      require(breakdown.getInt("score") == 100
+              && breakdown.getJSONObject("title").getInt("similarity") >= 70,
+          "fuzzy evidence breakdown incorrect");
       checkpoint("weighted evidence scoring");
       org.json.JSONObject weights = new org.json.JSONObject()
           .put("artist", 30).put("title", 30).put("filename", 10)
