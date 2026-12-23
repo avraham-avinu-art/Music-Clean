@@ -795,7 +795,16 @@ final class Library {
     ConcurrentHashMap<String, Semaphore> volumeGates = new ConcurrentHashMap<>();
     ConcurrentHashMap<String, AtomicInteger> readsByStorage = new ConcurrentHashMap<>();
     int pending = 0;
-    try (Cursor rows = query("SELECT id,volume,uri FROM files WHERE r=" + run + " ORDER BY id")) {
+    // Process obvious exact-byte-size candidate groups first, so their
+    // results can become available earlier. This is ordering only: every
+    // remaining file is still read for audio and recording comparisons.
+    String order =
+        "SELECT f.id,f.volume,f.uri FROM files f LEFT JOIN "
+            + "(SELECT scope,bytes FROM files WHERE r=? AND bytes>0 "
+            + "GROUP BY scope,bytes HAVING count(*)>1) peers "
+            + "ON peers.scope=f.scope AND peers.bytes=f.bytes "
+            + "WHERE f.r=? ORDER BY CASE WHEN peers.bytes IS NULL THEN 1 ELSE 0 END,f.id";
+    try (Cursor rows = query(order, "" + run, "" + run)) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
