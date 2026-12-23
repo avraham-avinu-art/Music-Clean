@@ -1344,7 +1344,16 @@ public final class Clean extends Activity {
         card.addView(text(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
             + (s(c, "artist").isEmpty() ? "" : " · " + s(c, "artist")),
             13, SOFT, regular));
-        card.addView(text("מיקום: " + location(s(c, "k")), 12, SOFT, regular));
+        String key = location(s(c, "k"));
+        int lastSlash = key.lastIndexOf('/');
+        String parent = lastSlash > 0 ? key.substring(0, lastSlash) : key;
+        int previousSlash = parent.lastIndexOf('/');
+        String folderLabel = previousSlash >= 0 ? parent.substring(previousSlash + 1) : parent;
+        TextView where = text("תיקייה: " + folderLabel, 12, SOFT, regular);
+        where.setSingleLine(true);
+        where.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        where.setContentDescription("מיקום מלא: " + key);
+        card.addView(where);
         LinearLayout actions = row();
         TextView listen = text("▶", 22, MINT, medium);
         listen.setContentDescription("השמעת קובץ " + s(c, "name"));
