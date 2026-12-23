@@ -765,18 +765,20 @@ final class Library {
    */
   void candidateCensus() throws Exception {
     check();
-    long potential = 0;
-    long unknown = 0;
-    try (Cursor c = query(
-        "SELECT bytes, count(*) FROM files WHERE r=? GROUP BY scope,bytes",
-        "" + run)) {
-      while (c.moveToNext()) {
-        check();
-        long size = c.getLong(0);
-        long count = c.getLong(1);
-        if (size <= 0) unknown += count;
-        else if (count > 1) potential += count;
-      }
+    // Aggregate in SQLite instead of transferring one row for every
+    // distinct (scope, size) pair to Java. This is advisory only.
+    String candidates =
+        "SELECT coalesce(sum(n),0) FROM "
+            + "(SELECT count(*) AS n FROM files WHERE r=? AND bytes>0 "
+            + "GROUP BY scope,bytes HAVING count(*)>1)";
+    long potential;
+    long unknown;
+    try (Cursor c = query(candidates, "" + run)) {
+      potential = c.moveToFirst() ? c.getLong(0) : 0;
+    }
+    check();
+    try (Cursor c = query("SELECT count(*) FROM files WHERE r=? AND bytes<=0", "" + run)) {
+      unknown = c.moveToFirst() ? c.getLong(0) : 0;
     }
     event("מועמדים לפי גודל",
         "מועמדים אפשריים לזהות קובץ: " + potential
