@@ -64,61 +64,25 @@ def verify(seed, count):
     assert db.execute(CENSUS, (1,)).fetchone()[0] == candidates
     db.close()
 
-def verify_exact_only_filter():
-    query = (
-        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 "
-        "OR EXISTS (SELECT 1 FROM files u WHERE u.r=f.r AND u.scope=f.scope "
-        "AND u.id<>f.id AND u.bytes<=0) "
-        "OR EXISTS (SELECT 1 FROM files p WHERE p.r=f.r AND p.scope=f.scope "
-        "AND p.id<>f.id AND p.bytes=f.bytes))"
-    )
-    grouped_query = (
-        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
-        "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
-        "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
-        "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
-        "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
-        "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)"
-    )
-    for seed in range(60):
-        randomizer = random.Random(seed + 30000)
-        db = sqlite3.connect(":memory:")
-        db.execute("CREATE TABLE files(id INTEGER PRIMARY KEY,r INTEGER,scope TEXT,"
-                   "bytes INTEGER,full TEXT)")
-        entries = []
-        for i in range(120):
-            scope = randomizer.choice(["a", "b", "c"])
-            size = randomizer.choice([0, -1, 10, 20, 30, 1000 + i])
-            # Equal content necessarily has equal actual size. Unknown
-            # declared size is allowed regardless of actual size.
-            actual = size if size > 0 else randomizer.choice([10, 20, 30, 1000 + i])
-            full = str(actual) + ":" + str(randomizer.randrange(5))
-            entries.append((i + 1, 1, scope, size, full))
-        db.executemany("INSERT INTO files VALUES(?,?,?,?,?)", entries)
-        selected = {row[0] for row in db.execute(query, (1,))}
-        grouped_selected = {row[0] for row in db.execute(grouped_query, (1, 1, 1))}
-        assert selected == grouped_selected, (seed, "grouped filter differs")
-        groups = {}
-        for file_id, run, scope, size, full in entries:
-            groups.setdefault((scope, full), set()).add(file_id)
-        for members in groups.values():
-            if len(members) > 1:
-                # Every real duplicate must survive the prefilter.
-                assert members <= selected, (seed, members - selected)
-        # Compare the final exact-content groups, not only candidate
-        # inclusion. The filtered scan must emit the same memberships.
-        def duplicate_groups(ids):
-            result = {}
-            for file_id, _, scope, _, digest in entries:
-                if file_id in ids:
-                    result.setdefault((scope, digest), set()).add(file_id)
-            return {key: frozenset(members) for key, members in result.items()
-                    if len(members) > 1}
-        all_ids = {row[0] for row in entries}
-        assert duplicate_groups(all_ids) == duplicate_groups(selected), seed
-        db.close()
+def verify_cross_size_audio_requirement():
+    # Mode 4 emits both full-file and audio-payload groups. Two files can
+    # have different container sizes and still share the same audio digest.
+    entries = [
+        (1, "scope-a", 100, "file-a", "audio-same"),
+        (2, "scope-a", 140, "file-b", "audio-same"),
+        (3, "scope-a", 200, "file-c", "audio-other"),
+    ]
+    audio_groups = {}
+    for file_id, scope, size, full, audio in entries:
+        audio_groups.setdefault((scope, audio), set()).add(file_id)
+    assert {1, 2} in audio_groups.values()
+    # Filtering unique file sizes would discard both members.
+    size_counts = {}
+    for _, scope, size, _, _ in entries:
+        size_counts[(scope, size)] = size_counts.get((scope, size), 0) + 1
+    assert all(size_counts[(scope, size)] == 1 for _, scope, size, _, _ in entries)
 
-verify_exact_only_filter()
+verify_cross_size_audio_requirement()
 
 def verify_duplicate_group_parity():
     # Verify that a candidate-first scan yields exactly the same final
