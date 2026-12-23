@@ -101,8 +101,11 @@ final class Trials {
               && !MusicIdentity.normalize(albumA).equals(MusicIdentity.normalize(albumB)))
             continue;
         }
-        if ((flags & 16) != 0
-            && Math.abs(c.getLong(6) - c.getLong(7)) > Math.max(c.getLong(6), c.getLong(7)) / 10)
+        // Unknown file sizes are missing evidence, not a contradiction.
+        // Apply the optional 10% limit only when both sizes are known.
+        long sizeA = c.getLong(6), sizeB = c.getLong(7);
+        if ((flags & 16) != 0 && sizeA > 0 && sizeB > 0
+            && Math.abs(sizeA - sizeB) > Math.max(sizeA, sizeB) / 10)
           continue;
         boolean same =
             text(a, flags).equals(text(b, flags))
