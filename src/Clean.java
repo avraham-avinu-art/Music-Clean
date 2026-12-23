@@ -2023,6 +2023,17 @@ public final class Clean extends Activity {
     EditText sizePercent = field("הפרש נפח מרבי באחוזים", "10");
     sizePercent.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     note("משך: הפרש מרבי באלפיות שנייה (5,000 = חמש שניות). נפח: סמנו את אפשרות הגבלת הנפח ובחרו אחוז מ־0 עד 100. חוסר נתון אינו סתירה. ניתן לכוון שמות, כינויים, גרסה ואלבום בנפרד.");
+    note("שקלול ניסיוני: לכל סוג ראיה אפשר לקבוע משקל 0–100. ציון ההתאמה הוא אחוז המשקל של הראיות התואמות מתוך הראיות הזמינות. נתון חסר אינו מוסיף ואינו מפחית. תאריך מתייחס כרגע לתאריך שינוי הקובץ; זה אינו בהכרח תאריך פרסום.");
+    String[] weightLabels = {"אמן וקרדיטים", "כותרת ושם השיר", "שם הקובץ",
+        "אלבום", "משך", "תאריך שינוי", "נפח"};
+    List<EditText> weightInputs = new ArrayList<>();
+    for (int i = 0; i < Trials.WEIGHT_KEYS.length; i++) {
+      EditText input = field("משקל: " + weightLabels[i], "" + Trials.DEFAULT_WEIGHTS[i]);
+      input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+      weightInputs.add(input);
+    }
+    EditText threshold = field("ציון מינימלי לקבלת התאמה (0–100)", "65");
+    threshold.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     List<CheckBox> flags = new ArrayList<>();
     for (String s : Trials.options) flags.add(option(s, flags.isEmpty()));
     primary(
@@ -2044,6 +2055,20 @@ public final class Clean extends Activity {
             toast("אחוז הנפח חייב להיות בין 0 ל־100");
             return;
           }
+          org.json.JSONObject weightConfig = new org.json.JSONObject();
+          try {
+            for (int i = 0; i < weightInputs.size(); i++) {
+              int weight = Integer.parseInt(weightInputs.get(i).getText().toString().trim());
+              if (weight < 0 || weight > 100) throw new NumberFormatException();
+              weightConfig.put(Trials.WEIGHT_KEYS[i], weight);
+            }
+            int score = Integer.parseInt(threshold.getText().toString().trim());
+            if (score < 0 || score > 100) throw new NumberFormatException();
+            weightConfig.put("threshold", score);
+          } catch (Exception invalid) {
+            toast("כל המשקלים וציון הסף חייבים להיות בין 0 ל־100");
+            return;
+          }
           int mask = 0;
           for (int i = 0; i < flags.size(); i++) if (flags.get(i).isChecked()) mask |= 1 << i;
           l.sql(
@@ -2053,6 +2078,8 @@ public final class Clean extends Activity {
               mask);
           l.sql("INSERT OR REPLACE INTO experiment_limits(name,size_percent) VALUES(?,?)",
               n, percent);
+          l.sql("INSERT OR REPLACE INTO experiment_weights(name,config) VALUES(?,?)",
+              n, weightConfig.toString());
           refresh();
         });
     List<String> names = new ArrayList<>();
