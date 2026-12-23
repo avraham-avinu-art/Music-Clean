@@ -2227,7 +2227,11 @@ public final class Clean extends Activity {
                 + c.getString(3)
                 + " · "
                 + c.getString(4),
-            () -> go(() -> compare(Arrays.asList(a, b))));
+            () -> go(() -> {
+              screen("פירוט ראיות");
+              note(Trials.pairExplanation(l, id, a, b));
+              button("השוואת הקבצים", () -> go(() -> compare(Arrays.asList(a, b))));
+            }));
       }
       pages(c.getCount());
     }
