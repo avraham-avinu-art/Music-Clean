@@ -1355,11 +1355,17 @@ public final class Clean extends Activity {
         where.setContentDescription("מיקום מלא: " + key);
         card.addView(where);
         LinearLayout actions = row();
-        TextView listen = text("▶", 22, MINT, medium);
+        TextView listen = text("▶", 23, MINT, medium);
+        listen.setGravity(Gravity.CENTER);
+        listen.setBackground(surface(PANEL));
+        listen.setMinHeight(dp(48));
         listen.setContentDescription("השמעת קובץ " + s(c, "name"));
         listen.setOnClickListener(v -> deck.start(ids, ids.indexOf(id), true));
         equal(actions, listen);
-        TextView mark = text(picks.contains(id) ? "☑" : "☐", 24, MINT, medium);
+        TextView mark = text(picks.contains(id) ? "☑" : "☐", 25, MINT, medium);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(surface(PANEL));
+        mark.setMinHeight(dp(48));
         mark.setContentDescription("סימון קובץ " + s(c, "name"));
         mark.setOnClickListener(v -> {
           if (!picks.add(id)) picks.remove(id);
@@ -1367,7 +1373,10 @@ public final class Clean extends Activity {
         });
         equal(actions, mark);
         if (num(c, "role") == 0 && num(c, "removed") == 0) {
-          TextView remove = text("🗑", 22, 0xffff9999, medium);
+          TextView remove = text("✕", 25, 0xffff9999, medium);
+          remove.setGravity(Gravity.CENTER);
+          remove.setBackground(surface(PANEL));
+          remove.setMinHeight(dp(48));
           remove.setContentDescription("בדיקת מחיקת קובץ " + s(c, "name"));
           remove.setOnClickListener(v -> {
             picks.clear();
