@@ -666,7 +666,7 @@ final class Library {
     if (mode == 6) {
       String rule = new JSONObject(one("SELECT config FROM runs WHERE id=" + run))
           .optString("customRule", "");
-      if (rule.isEmpty() || count("experiments WHERE name=?", rule) == 0)
+      if (rule.isEmpty() || one("SELECT count(*) FROM experiments WHERE name=?", rule).equals("0"))
         throw new IllegalArgumentException("לא נבחרו כללי סריקה מותאמים");
       sql("DELETE FROM trial_hits");
       Trials.calculate(this, run, rule, 1, policy == 3);
