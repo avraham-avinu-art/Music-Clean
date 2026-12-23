@@ -58,6 +58,7 @@ final class Library {
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
+    sql("CREATE INDEX IF NOT EXISTS scan_reuse_lookup ON files(k,uri,bytes,modified,id)");
     sql("CREATE INDEX IF NOT EXISTS addresses ON files(r,uri)");
     sql("CREATE INDEX IF NOT EXISTS listing ON files(r,name)");
     sql(
@@ -316,10 +317,11 @@ final class Library {
   boolean reuse(Cursor c) {
     if (strict || !s(c, "uri").startsWith("content://media/")) return false;
     String q =
-        "SELECT a.* FROM revisions prev JOIN revisions now ON now.stamp=prev.stamp JOIN files a ON"
-            + " a.id=prev.f JOIN runs z ON z.id=a.r WHERE now.f=? AND a.id<>now.f AND a.k=? AND"
-            + " a.uri=? AND a.bytes=? AND a.modified=? AND a.removed=0 AND a.issue='' AND"
-            + " length(a.full)=64 AND z.version=? ORDER BY a.id DESC LIMIT 1";
+        "SELECT a.* FROM files a JOIN revisions prev ON prev.f=a.id"
+            + " JOIN revisions now ON now.stamp=prev.stamp AND now.f=?"
+            + " JOIN runs z ON z.id=a.r WHERE a.k=? AND a.uri=? AND a.bytes=?"
+            + " AND a.modified=? AND a.id<>now.f AND a.removed=0 AND a.issue=''"
+            + " AND length(a.full)=64 AND z.version=? ORDER BY a.id DESC LIMIT 1";
     try (Cursor old =
         query(q, s(c, "id"), s(c, "k"), s(c, "uri"), s(c, "bytes"), s(c, "modified"), VERSION)) {
       if (!old.moveToFirst()) return false;
