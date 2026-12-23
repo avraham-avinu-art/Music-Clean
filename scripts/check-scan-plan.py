@@ -64,6 +64,43 @@ def verify(seed, count):
     assert db.execute(CENSUS, (1,)).fetchone()[0] == candidates
     db.close()
 
+def verify_exact_only_filter():
+    query = (
+        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 "
+        "OR EXISTS (SELECT 1 FROM files u WHERE u.r=f.r AND u.scope=f.scope "
+        "AND u.id<>f.id AND u.bytes<=0) "
+        "OR EXISTS (SELECT 1 FROM files p WHERE p.r=f.r AND p.scope=f.scope "
+        "AND p.id<>f.id AND p.bytes=f.bytes))"
+    )
+    for seed in range(60):
+        randomizer = random.Random(seed + 30000)
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE files(id INTEGER PRIMARY KEY,r INTEGER,scope TEXT,"
+                   "bytes INTEGER,full TEXT)")
+        entries = []
+        for i in range(120):
+            scope = randomizer.choice(["a", "b", "c"])
+            size = randomizer.choice([0, -1, 10, 20, 30, 1000 + i])
+            # Equal content necessarily has equal actual size. Unknown
+            # declared size is allowed regardless of actual size.
+            actual = size if size > 0 else randomizer.choice([10, 20, 30, 1000 + i])
+            full = str(actual) + ":" + str(randomizer.randrange(5))
+            entries.append((i + 1, 1, scope, size, full))
+        db.executemany("INSERT INTO files VALUES(?,?,?,?,?)", entries)
+        selected = {row[0] for row in db.execute(query, (1,))}
+        groups = {}
+        for file_id, run, scope, size, full in entries:
+            groups.setdefault((scope, full), set()).add(file_id)
+        for members in groups.values():
+            if len(members) > 1:
+                # Every real duplicate must survive the prefilter.
+                # The test's synthetic full hashes must also model size
+                # consistently for known-size files.
+                assert members <= selected, (seed, members - selected)
+        db.close()
+
+verify_exact_only_filter()
+
 def verify_duplicate_group_parity():
     # Verify that a candidate-first scan yields exactly the same final
     # content-hash groups as the legacy order, including cross-size audio
