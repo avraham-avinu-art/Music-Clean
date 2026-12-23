@@ -1350,7 +1350,8 @@ public final class Clean extends Activity {
         card.setBackground(surface(PANEL));
         card.addView(text(caption(c), 16, INK, medium));
         card.addView(text(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
-            + " · " + location(s(c, "k")), 13, SOFT, regular));
+            + (s(c, "artist").isEmpty() ? "" : " · " + s(c, "artist")),
+            13, SOFT, regular));
         LinearLayout actions = row();
         TextView listen = text("▶", 22, MINT, medium);
         listen.setContentDescription("השמעת קובץ " + s(c, "name"));
