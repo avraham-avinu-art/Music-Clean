@@ -138,7 +138,7 @@ final class Trials {
         l.query(
             "SELECT id,title,scope,duration,name FROM files WHERE r="
                 + r
-                + " AND duration>0 AND artist<>'' AND full<>''")) {
+                + (weighted ? " AND full<>''" : " AND duration>0 AND artist<>'' AND full<>''"))) {
       while (c.moveToNext()) {
         check();
         String title = c.getString(1);
@@ -156,16 +156,16 @@ final class Trials {
     }
     String q =
         "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes,a.album,b.album,"
-            + "a.name,b.name,a.duration,b.duration,a.modified,b.modified FROM trial_keys x JOIN"
-            + " trial_keys y ON x.scope=y.scope AND x.f<y.f"
-            + (weighted
-                ? " AND (x.title=y.title OR (a_placeholder))"
-                : " AND x.title=y.title AND y.d BETWEEN x.d-? AND x.d+?")
+            + "a.name,b.name,a.duration,b.duration,a.modified,b.modified FROM trial_keys x"
+            + " JOIN trial_keys y ON x.scope=y.scope AND x.f<y.f"
             + " JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f"
-            + (cross ? " WHERE a.role<>b.role" : "");
-    if (weighted) q = q.replace("(a_placeholder)",
-        "EXISTS (SELECT 1 FROM files aa JOIN files bb ON bb.id=y.f"
-            + " WHERE aa.id=x.f AND aa.artist<>'' AND aa.artist=bb.artist)");
+            + (weighted
+                ? " WHERE ((x.title<>'' AND x.title=y.title)"
+                    + " OR (a.artist<>'' AND a.artist=b.artist)"
+                    + " OR (a.name<>'' AND a.name=b.name))"
+                    + (cross ? " AND a.role<>b.role" : "")
+                : " WHERE x.title=y.title AND y.d BETWEEN x.d-? AND x.d+?"
+                    + (cross ? " AND a.role<>b.role" : ""));
 
     try (Cursor c = weighted ? l.query(q) : l.query(q, "" + delta, "" + delta)) {
       while (c.moveToNext()) {
