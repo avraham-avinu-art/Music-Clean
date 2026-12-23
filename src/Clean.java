@@ -1671,12 +1671,7 @@ public final class Clean extends Activity {
                 + l.one("SELECT name FROM files WHERE id=" + a)
                 + " / "
                 + l.one("SELECT name FROM files WHERE id=" + b),
-            () -> go(() -> {
-              screen("פירוט ראיות והשוואה");
-              note(Trials.pairExplanation(l, id, a, b));
-              button("השוואת הקבצים", () -> go(() -> compare(Arrays.asList(a, b))));
-              button("חזרה לתוצאות הניסוי", () -> go(() -> trial(id)));
-            }));
+            () -> go(() -> compare(Arrays.asList(a, b))));
       }
       if (c.getCount() == 0) note("שתי השיטות לא מצאו זוגות להשוואה בעמוד זה.");
       pages(c.getCount());
