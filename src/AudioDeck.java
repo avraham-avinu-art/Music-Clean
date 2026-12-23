@@ -114,7 +114,7 @@ final class AudioDeck {
       final int at = i;
       long fileId = ids.get(i);
       String filename = a.l.one("SELECT name FROM files WHERE id=" + fileId)
-          .replaceFirst("(?i)\\\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$", "");
+          .replaceFirst("(?i)\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$", "");
       TextView choice = a.text(filename, 16, INK, a.medium);
       choice.setBackground(a.surface(PANEL));
       choice.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
