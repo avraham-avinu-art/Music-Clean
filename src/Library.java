@@ -592,7 +592,7 @@ final class Library {
       String kind = "תוכן", why = "Store.duplicateUri";
       if (ref.isEmpty()) {
         DuplicateDetector.Match m = detector.metadataMatch(x, tags);
-        if (!m.found()) {
+        if (!m.found() && audioContent) {
           List<String> refs = detector.acousticCandidates(x, tags);
           if (!refs.isEmpty()) {
             String acousticKey = h.fullSha256 + ":" + h.size;
