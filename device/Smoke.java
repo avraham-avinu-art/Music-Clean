@@ -689,6 +689,22 @@ public class Smoke extends Instrumentation {
       report.putString(
           "strict",
           l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + strict));
+      checkpoint("audio content option");
+      long withoutAudio = l.nextScanId();
+      l.start(
+          withoutAudio,
+          new org.json.JSONObject(l.one("SELECT config FROM runs WHERE id=" + id))
+              .put("mode", 4)
+              .put("strict", true)
+              .put("audioContent", false)
+              .toString());
+      while (Library.busy) Thread.sleep(50);
+      require(
+          l.one("SELECT state FROM runs WHERE id=" + withoutAudio).equals("הסתיימה")
+              && l.count("groupset WHERE r=" + withoutAudio + " AND engine='קובץ'") == 2
+              && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
+          "audio content opt-out");
+      report.putString("audioContent", "opt-out preserves full-file groups");
       checkpoint("media to folder");
       Scope folder = new Scope();
       folder.mode = 4;
