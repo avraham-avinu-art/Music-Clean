@@ -612,8 +612,8 @@ public final class Clean extends Activity {
     hero.setBackground(g);
     LinearLayout copy = row();
     copy.setOrientation(LinearLayout.VERTICAL);
-    TextView title = text("ספריית המוזיקה", 20, INK, bold),
-        desc = text("טוען…", 16, 0xffc1e7e1, regular);
+    TextView title = text("Music Clean", 20, INK, bold),
+        desc = text("ניהול מוזיקה ואיתור כפילויות", 16, 0xffc1e7e1, regular);
     for (TextView v : new TextView[] {title, desc}) {
       v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
       v.setGravity(Gravity.START);
@@ -633,7 +633,7 @@ public final class Clean extends Activity {
             c.moveToFirst();
             String s =
                 c.getLong(0) == 0
-                    ? "הוספת מוזיקה לספרייה"
+                    ? "מוכנים לסריקת כפילויות"
                     : c.getLong(0) + " שירים · " + size(c.getLong(1));
             ui.post(() -> desc.setText(s));
           }
@@ -1364,41 +1364,50 @@ public final class Clean extends Activity {
                   ? "האפליקציה זיהתה דמיון בצליל."
                   : "האפליקציה מצאה התאמה לפי פרטי השירים.");
     else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
-    if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
-    note(
-        "המלצה לשמירה · "
-            + l.one("SELECT name FROM files WHERE id=" + keep)
-            + "\nלפי תקלות, משך זמין, פורמט, קצב סיביות, תגיות והעדפת אחסון. אין בכך הוכחת זהות.");
-    primary("השוואה ואימות", () -> go(() -> compare(ids)));
-    button("השמעה והשוואה", () -> go(() -> play(ids)));
-    button(
-        "סימון זיהוי שגוי",
-        () -> confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
-    selection();
+    if (!why.isEmpty()) technical("פירוט טכני של סיבת הזיהוי", why);
+    note("בחרו את העותק הרצוי בכל משבצת. ✓ מסמן קובץ לפעולה מרוכזת בהמשך; הסימון לבדו אינו מוחק.");
+    button("▶ השוואת שמע", () -> go(() -> play(ids)));
+    button("השוואת פרטים ואימות ידני", () -> go(() -> compare(ids)));
+    button("סימון זיהוי שגוי", () ->
+        confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
     for (long id : ids) {
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
-        row(c, true);
-        button("השמעת העותק", () -> deck.start(ids, ids.indexOf(id), true));
-        if (num(c, "role") == 0 && num(c, "removed") == 0)
-          button(
-              "בדיקת אפשרות מחיקה",
-              () -> {
-                picks.clear();
-                picks.add(id);
-                go(this::management);
-              });
-        button(
-            "שמירת עותק זה ובחירת השאר",
-            () -> {
-              picks.clear();
-              for (long x : ids)
-                if (x != id && l.count("files WHERE id=" + x + " AND role=0 AND removed=0") == 1)
-                  picks.add(x);
-              go(this::management);
-            });
+        h(caption(c));
+        note(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
+            + " · " + location(s(c, "k")));
+        LinearLayout actions = row();
+        TextView listen = text("▶", 22, MINT, medium);
+        listen.setContentDescription("השמעת קובץ " + s(c, "name"));
+        listen.setOnClickListener(v -> deck.start(ids, ids.indexOf(id), true));
+        equal(actions, listen);
+        TextView mark = text(picks.contains(id) ? "☑" : "☐", 24, MINT, medium);
+        mark.setContentDescription("סימון קובץ " + s(c, "name"));
+        mark.setOnClickListener(v -> {
+          if (!picks.add(id)) picks.remove(id);
+          mark.setText(picks.contains(id) ? "☑" : "☐");
+        });
+        equal(actions, mark);
+        if (num(c, "role") == 0 && num(c, "removed") == 0) {
+          TextView remove = text("🗑", 22, 0xffff9999, medium);
+          remove.setContentDescription("בדיקת מחיקת קובץ " + s(c, "name"));
+          remove.setOnClickListener(v -> {
+            picks.clear();
+            picks.add(id);
+            go(this::management);
+          });
+          equal(actions, remove);
+        }
+        add(actions);
       }
     }
+    button("ניהול הקבצים המסומנים · " + picks.size(), () -> {
+      if (picks.isEmpty()) {
+        toast("סמנו תחילה קבצים");
+        return;
+      }
+      go(this::management);
+    });
   }
 
   void play(List<Long> ids) {
