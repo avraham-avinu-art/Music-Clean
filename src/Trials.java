@@ -21,6 +21,7 @@ final class Trials {
 
   static void schema(Library l) {
     l.sql("CREATE TABLE IF NOT EXISTS experiment_limits(name TEXT PRIMARY KEY,size_percent INTEGER NOT NULL DEFAULT 10)");
+    l.sql("CREATE TABLE IF NOT EXISTS experiment_weights(name TEXT PRIMARY KEY,config TEXT NOT NULL)");
     l.sql(
         "CREATE TABLE IF NOT EXISTS trial_keys(f INTEGER PRIMARY KEY,scope TEXT,title TEXT,d"
             + " INTEGER)");
@@ -44,6 +45,65 @@ final class Trials {
       t = String.join(" ", words);
     }
     return t;
+  }
+
+  // Experimental scoring is deliberately separate from upstream predicates.
+  // Missing values contribute no points; they never count as contradictions.
+  static final String[] WEIGHT_KEYS =
+      {"artist", "title", "filename", "album", "duration", "date", "size"};
+  static final int[] DEFAULT_WEIGHTS = {25, 30, 10, 5, 20, 5, 5};
+
+  static JSONObject weights(Library l, String name) throws Exception {
+    JSONObject result = new JSONObject();
+    String saved = l.one("SELECT config FROM experiment_weights WHERE name=?", name);
+    JSONObject source = saved.isEmpty() ? new JSONObject() : new JSONObject(saved);
+    for (int i = 0; i < WEIGHT_KEYS.length; i++) {
+      int weight = source.optInt(WEIGHT_KEYS[i], DEFAULT_WEIGHTS[i]);
+      if (weight < 0 || weight > 100) throw new IllegalArgumentException("משקל ראיה לא תקין");
+      result.put(WEIGHT_KEYS[i], weight);
+    }
+    int threshold = source.optInt("threshold", 65);
+    if (threshold < 0 || threshold > 100) throw new IllegalArgumentException("סף לא תקין");
+    result.put("threshold", threshold);
+    return result;
+  }
+
+  static boolean sameText(String a, String b, int flags) {
+    return a != null && b != null && !a.trim().isEmpty() && !b.trim().isEmpty()
+        && text(a, flags).equals(text(b, flags));
+  }
+
+  static int weightedScore(JSONObject w, String[] a, String[] b, int flags,
+      long durationA, long durationB, long bytesA, long bytesB,
+      long dateA, long dateB, long durationLimit, long sizePercent) {
+    int points = 0, available = 0;
+    for (int i = 0; i < WEIGHT_KEYS.length; i++) {
+      int weight = w.optInt(WEIGHT_KEYS[i], DEFAULT_WEIGHTS[i]);
+      if (weight == 0) continue;
+      boolean known, match;
+      if (i <= 3) {
+        known = a[i] != null && b[i] != null
+            && !a[i].trim().isEmpty() && !b[i].trim().isEmpty();
+        match = known && sameText(a[i], b[i], flags);
+        if (i == 0 && known && !match && (flags & 4) != 0)
+          match = SingerCredits.equivalent(a[i], b[i]);
+      } else if (i == 4) {
+        known = durationA > 0 && durationB > 0;
+        match = known && Math.abs(durationA - durationB) <= durationLimit;
+      } else if (i == 5) {
+        known = dateA > 0 && dateB > 0;
+        match = known && Math.abs(dateA - dateB) <= 10L * 86400000L;
+      } else {
+        known = bytesA > 0 && bytesB > 0;
+        match = known && Math.abs(bytesA - bytesB)
+            <= Math.max(bytesA, bytesB) * sizePercent / 100;
+      }
+      if (known) {
+        available += weight;
+        if (match) points += weight;
+      }
+    }
+    return available == 0 ? -1 : (int) (100L * points / available);
   }
 
   static void calculate(Library l, long r, String name, int side, boolean cross) throws Exception {
@@ -71,6 +131,8 @@ final class Trials {
       if (!saved.isEmpty()) sizePercent = Long.parseLong(saved);
     }
     if (sizePercent < 0 || sizePercent > 100) throw new IllegalArgumentException("הגבלת נפח לא תקינה");
+    JSONObject weightConfig = weights(l, name);
+    boolean weighted = !l.one("SELECT config FROM experiment_weights WHERE name=?", name).isEmpty();
     l.sql("DELETE FROM trial_keys");
     try (Cursor c =
         l.query(
@@ -93,11 +155,19 @@ final class Trials {
       }
     }
     String q =
-        "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes,a.album,b.album FROM trial_keys x JOIN"
-            + " trial_keys y ON x.scope=y.scope AND x.title=y.title AND x.f<y.f AND y.d BETWEEN"
-            + " x.d-? AND x.d+? JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f"
+        "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes,a.album,b.album,"
+            + "a.name,b.name,a.duration,b.duration,a.modified,b.modified FROM trial_keys x JOIN"
+            + " trial_keys y ON x.scope=y.scope AND x.f<y.f"
+            + (weighted
+                ? " AND (x.title=y.title OR (a_placeholder))"
+                : " AND x.title=y.title AND y.d BETWEEN x.d-? AND x.d+?")
+            + " JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f"
             + (cross ? " WHERE a.role<>b.role" : "");
-    try (Cursor c = l.query(q, "" + delta, "" + delta)) {
+    if (weighted) q = q.replace("(a_placeholder)",
+        "EXISTS (SELECT 1 FROM files aa JOIN files bb ON bb.id=y.f"
+            + " WHERE aa.id=x.f AND aa.artist<>'' AND aa.artist=bb.artist)");
+
+    try (Cursor c = weighted ? l.query(q) : l.query(q, "" + delta, "" + delta)) {
       while (c.moveToNext()) {
         check();
         String a = c.getString(4), b = c.getString(5);
@@ -123,6 +193,14 @@ final class Trials {
           if ((flags & 8) != 0 && !x.versions.equals(y.versions)) continue;
           same |= (flags & 32) != 0 && MusicIdentity.compare(x, y).automaticMatch();
         }
+        if (weighted) {
+          String[] left = {a, c.getString(2), c.getString(10), c.getString(8)};
+          String[] right = {b, c.getString(3), c.getString(11), c.getString(9)};
+          int score = weightedScore(weightConfig, left, right, flags,
+              c.getLong(12), c.getLong(13), sizeA, sizeB,
+              c.getLong(14), c.getLong(15), delta, sizePercent);
+          same = score >= weightConfig.getInt("threshold");
+        }
         if (same) l.sql("INSERT INTO trial_hits VALUES(?,?,?)", side, c.getLong(0), c.getLong(1));
       }
     }
@@ -138,6 +216,7 @@ final class Trials {
           .put("delta", c.getLong(1))
           .put("flags", c.getInt(2))
           .put("sizePercent", limit.isEmpty() ? 10 : Integer.parseInt(limit))
+          .put("weights", weights(l, name))
           .toString();
     }
   }
