@@ -171,7 +171,7 @@ final class Trials {
       while (c.moveToNext()) {
         check();
         String a = c.getString(4), b = c.getString(5);
-        if ((flags & 128) != 0) {
+        if (!weighted && (flags & 128) != 0) {
           String albumA = c.getString(8), albumB = c.getString(9);
           if (albumA != null && albumB != null && !albumA.trim().isEmpty()
               && !albumB.trim().isEmpty()
@@ -181,7 +181,7 @@ final class Trials {
         // Unknown file sizes are missing evidence, not a contradiction.
         // Apply the optional 10% limit only when both sizes are known.
         long sizeA = c.getLong(6), sizeB = c.getLong(7);
-        if ((flags & 16) != 0 && sizeA > 0 && sizeB > 0
+        if (!weighted && (flags & 16) != 0 && sizeA > 0 && sizeB > 0
             && Math.abs(sizeA - sizeB) > Math.max(sizeA, sizeB) * sizePercent / 100)
           continue;
         boolean same =
