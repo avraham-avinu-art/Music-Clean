@@ -64,6 +64,34 @@ def verify(seed, count):
     assert db.execute(CENSUS, (1,)).fetchone()[0] == candidates
     db.close()
 
+def verify_discovery_upsert():
+    # Compare the old INSERT OR IGNORE + protected-role UPDATE semantics
+    # with the new one-statement UPSERT for overlapping scan roots.
+    for roles in ((0,), (1,), (0, 1), (1, 0), (0, 0), (1, 1),
+                  (0, 1, 0), (1, 0, 1)):
+        def database():
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE files(r INTEGER,k TEXT,role INTEGER,"
+                       "name TEXT,UNIQUE(r,k))")
+            return db
+        legacy, staged = database(), database()
+        for role in roles:
+            legacy.execute(
+                "INSERT OR IGNORE INTO files(r,k,role,name) VALUES(1,'same',?,'first')",
+                (role,))
+            if role == 1:
+                legacy.execute("UPDATE files SET role=1 WHERE r=1 AND k='same'")
+            staged.execute(
+                "INSERT INTO files(r,k,role,name) VALUES(1,'same',?,'first') "
+                "ON CONFLICT(r,k) DO UPDATE SET role=max(files.role,excluded.role)",
+                (role,))
+        assert legacy.execute("SELECT * FROM files").fetchall() == (
+            staged.execute("SELECT * FROM files").fetchall()), roles
+        legacy.close()
+        staged.close()
+
+verify_discovery_upsert()
+
 for count in (0, 1, 2, 10, 100, 1000):
     for seed in range(25):
         verify(seed, count)
