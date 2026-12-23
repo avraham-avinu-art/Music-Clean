@@ -297,7 +297,7 @@ public final class Clean extends Activity {
     nav.setBackgroundColor(0xff121e30);
     nav.setPadding(dp(4), dp(7), dp(4), dp(7));
     root.addView(nav, -1, -2);
-    deck.attach(root);
+    if (!title.equals("השוואת שמע")) deck.attach(root);
     String[] tabs = {"בית", "ספרייה", "כפילויות", "הגדרות"};
     Action[] dest = {this::dashboard, this::libraryPage, this::groupsPage, this::settings};
     int active =
