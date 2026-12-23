@@ -2153,44 +2153,28 @@ public final class Clean extends Activity {
               toast("לא ניתן לטעון את הגדרות הניסוי");
             }
           }));
-    if (!names.isEmpty()) h("השוואה אבחונית לסריקות קודמות (לא להפעלת סריקה)");
-    for (String n : names)
-      button(
-          n,
-          () -> {
-            List<String> options = new ArrayList<>(names);
-            options.remove(n);
-            options.add(0, "תוצאות הקטלוג בסריקה");
-            choose(
-                "למה להשוות את הניסוי?",
-                options.toArray(new String[0]),
-                i -> {
-                  if (busy) {
-                    toast("המתינו לסיום הסריקה");
-                    return;
-                  }
-                  long scan = r;
-                  int token = generation;
-                  stop = paused = false;
-                  toast("ההשוואה התחילה");
-                  worker.execute(
-                      () -> {
-                        try {
-                          long id = Trials.run(l, scan, n, i == 0 ? null : options.get(i));
-                          ui.post(
-                              () -> {
-                                if (token == generation) {
-                                  offset = 0;
-                                  go(() -> trial(id));
-                                }
-                              });
-                        } catch (Exception e) {
-                          ui.post(() -> toast("לא ניתן לבצע השוואה. " + e.getMessage()));
-                        }
-                      });
-                });
-          });
-    note("הציון הניסיוני אינו ציון של מנגנון המקור. 100 בדמיון שמות דורש זהות אחרי הנרמול שנבחר; ערך נמוך יותר מאפשר שינויי כתיב. זיהוי המועמדים עדיין מוגבל, ולכן ציון גבוה אינו הוכחה שכל ההתאמות האפשריות נמצאו.");
+    note("לאחר שמירת ההגדרות, חזרו לאפשרויות הסריקה ובחרו 'סריקה מותאמת אישית' ואת שם ההגדרה ששמרתם. אין צורך להפעיל השוואה לקטלוג.");
+    if (!names.isEmpty()) h("כללים שמורים");
+    for (String savedName : names)
+      button(savedName + " · עריכת הגדרות", () -> {
+        try (Cursor saved = l.query("SELECT delta,norm FROM experiments WHERE name=?", savedName)) {
+          if (!saved.moveToFirst()) return;
+          name.setText(savedName);
+          delta.setText("" + saved.getLong(0));
+          int bits = saved.getInt(1);
+          for (int k = 0; k < flags.size(); k++)
+            flags.get(k).setChecked((bits & (1 << k)) != 0);
+          String percent = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", savedName);
+          sizePercent.setText(percent.isEmpty() ? "10" : percent);
+          org.json.JSONObject config = Trials.weights(l, savedName);
+          for (int k = 0; k < weightInputs.size(); k++)
+            weightInputs.get(k).setText("" + config.getInt(Trials.WEIGHT_KEYS[k]));
+          threshold.setText("" + config.getInt("threshold"));
+          similarity.setText("" + config.getInt("similarity"));
+        } catch (Exception invalid) {
+          toast("לא ניתן לטעון את ההגדרות");
+        }
+      });
     h("השוואות קודמות לצורכי אבחון");
     try (Cursor c =
         l.query("SELECT id,config,added,lost FROM trials WHERE r=" + r + " ORDER BY id DESC")) {
