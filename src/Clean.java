@@ -1339,64 +1339,8 @@ public final class Clean extends Activity {
       note("הקבוצה כבר אינה זמינה");
       return;
     }
-    if (unified) {
-      int level = Integer.parseInt(l.one("SELECT level FROM summary WHERE r=" + r + " AND g=?", g));
-      label(Browser.reason(level), 18, MINT);
-      note(
-          level == 0
-              ? "כל הקבצים הושוו במלואם ונמצאו זהים."
-              : level == 1
-                  ? "חתימות השמע זהות. פרטי הקובץ עשויים להיות שונים."
-                  : "יש דמיון בין פרטי השירים. האזינו לפני שמחליטים אם זו אותה הקלטה.");
-      why =
-          l.one(
-              "WITH members AS (SELECT f FROM bundles WHERE r="
-                  + r
-                  + " AND g=?) SELECT group_concat(DISTINCT engine||' · '||reason) FROM groupset"
-                  + " WHERE r="
-                  + r
-                  + " AND f IN members AND (engine,g) IN (SELECT engine,g FROM groupset WHERE r="
-                  + r
-                  + " AND f IN members GROUP BY engine,g HAVING count(*)>=2)",
-              g);
-      String links =
-          l.one(
-              "WITH members AS (SELECT f FROM bundles WHERE r="
-                  + r
-                  + " AND g=?) SELECT group_concat(DISTINCT kind||' · '||reason) FROM evidence"
-                  + " WHERE r="
-                  + r
-                  + " AND a IN members AND b IN members AND kind IN ('פרטים','צליל')",
-              g);
-      if (!links.isEmpty()) technical("התאמות בבדיקה המורחבת", links);
-    } else if (en.equals("קטלוג"))
-      note(
-          "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
-              + " והצליל.");
-    else if (en.equals("מכשיר"))
-      note(
-          why.startsWith("תוכן")
-              ? "האפליקציה מצאה התאמה לפי חתימות התוכן."
-              : why.startsWith("אקוסטי")
-                  ? "האפליקציה זיהתה דמיון בצליל."
-                  : "האפליקציה מצאה התאמה לפי פרטי השירים.");
-    else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
-    if (!why.isEmpty()) {
-      String explanation = en.equals("קטלוג")
-          ? "המנגנון המקורי של הקטלוג קיבץ את הרשומות לפי כללי התאמת שמות, קרדיטים ונתונים נוספים. המידע הטכני מפרט את קבוצת המקור, ולא ציון משוקלל."
-          : en.equals("מכשיר")
-              ? "מנגנון האפליקציה מצא התאמה בין הקבצים. הסיבה הטכנית כוללת את סוג הראיה ואת תוצאת ההכרעה המקורית."
-              : en.equals("מותאם אישית")
-                  ? "הזיהוי התקבל לפי המשקלים וספי ההתאמה שהוגדרו בסריקה המותאמת אישית."
-                  : "הקבוצה נוצרה לפי ראיות הזיהוי המוצגות.";
-      note(explanation);
-      technical("פרטים טכניים למתקדמים", why);
-    }
-    note("בחרו את העותק הרצוי בכל משבצת. ✓ מסמן קובץ לפעולה מרוכזת בהמשך; הסימון לבדו אינו מוחק.");
-    button("▶ השוואת שמע", () -> go(() -> play(ids)));
-    button("השוואת פרטים ואימות ידני", () -> go(() -> compare(ids)));
-    button("סימון זיהוי שגוי", () ->
-        confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
+    note(ids.size() + " קבצים בקבוצה · " + (unified
+        ? "בדקו אם מדובר באותה הקלטה" : "זיהוי לפי " + method(en)));
     for (long id : ids) {
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
@@ -1433,6 +1377,21 @@ public final class Clean extends Activity {
         add(card);
       }
     }
+
+    // Detailed diagnostic evidence is secondary to choosing the right file.
+    button("מדוע זוהו ככפולים?", () -> go(() -> {
+      screen("הסבר הזיהוי");
+      if (unified) note("הקבוצה נוצרה משילוב ראיות של מנגנוני הסריקה.");
+      else if (en.equals("קטלוג")) note("מנגנון הקטלוג קיבץ את הרשומות לפי כללי ההתאמה המקוריים.");
+      else if (en.equals("מכשיר")) note("מנגנון האפליקציה מצא התאמה לפי נתוני הקבצים וראיות נוספות.");
+      else if (en.equals("מותאם אישית")) note("ההתאמה נקבעה לפי כללי הסריקה המותאמת אישית.");
+      else note("ההתאמה נקבעה לפי חתימות התוכן.");
+      if (!why.isEmpty()) technical("הראיה המקורית (למתקדמים)", why);
+    }));
+    button("השוואת שמע", () -> go(() -> play(ids)));
+    button("השוואת פרטים", () -> go(() -> compare(ids)));
+    button("דיווח על זיהוי שגוי", () ->
+        confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
 
   }
 
