@@ -499,11 +499,6 @@ final class Library {
             + s(c, "folder")
             + " "
             + s(c, "volume");
-    // Share only validated metadata with other files of identical content.
-    // An issue must never become a trusted cache entry.
-    if (!strict && issue.isEmpty()) {
-      metadataByDigest.putIfAbsent(digestKey, t.toJson().put("rate", rate).toString());
-    }
     sql(
         "UPDATE files SET"
             + " title=?,artist=?,album=?,duration=?,bitrate=?,bytes=?,full=?,audio=?,md5=?,tags=?,search=?,issue=?"
@@ -528,6 +523,11 @@ final class Library {
                 MusicIdentity.profile(t.title, t.artist, t.album, s(c, "name"))),
         issue,
         id);
+    // Publish after persistence succeeds. This avoids sharing data from an
+    // analysis that failed before its database update was committed.
+    if (!strict && issue.isEmpty()) {
+      metadataByDigest.putIfAbsent(digestKey, t.toJson().put("rate", rate).toString());
+    }
   }
 
   static Song song(Cursor c) {
