@@ -153,7 +153,10 @@ final class ScanWizard {
     if (l.count("sets") > 0) a.button("טעינת מיקומים שמורים", this::saved);
     if (l.count("known") > 0) a.button("הוספה ממיקומים קודמים", this::recent);
     a.button(
-        scope.mode == 2 ? "סריקה חכמה · אפשרויות נוספות" : "אפשרויות סריקה מותאמות",
+        "סוג הסריקה · " + (scope.mode == 6
+            ? "מותאמת אישית: " + scope.customRule
+            : scope.mode >= 0 && scope.mode < a.modes.length
+                ? a.modes[scope.mode] : "רגילה"),
         () -> a.go(this::options));
   }
 
