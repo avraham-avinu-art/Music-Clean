@@ -81,7 +81,7 @@ final class Trials {
         check();
         String title = c.getString(1);
         if ((flags & 64) != 0 && (title == null || title.trim().isEmpty()))
-          title = c.getString(4);
+          title = RecordingText.filename(c.getString(4));
         String t = text(title == null ? "" : title, flags);
         if (!t.isEmpty())
           l.sql(
