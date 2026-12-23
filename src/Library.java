@@ -321,7 +321,15 @@ final class Library {
   // A positive metadata lookup can serve multiple identical-content files
   // during one scan. Negative lookups are not cached: another worker may
   // publish the missing metadata later in the same run.
+  // Bound the shared metadata cache so a very large first scan cannot retain
+  // one tags JSON object per distinct file indefinitely.
+  static final int MAX_SHARED_METADATA = 2048;
   final ConcurrentHashMap<String, String> metadataByDigest = new ConcurrentHashMap<>();
+  void rememberMetadata(String key, String value) {
+    if (value == null || value.isEmpty()) return;
+    if (metadataByDigest.size() < MAX_SHARED_METADATA)
+      metadataByDigest.putIfAbsent(key, value);
+  }
   final AtomicInteger sharedMetadataHits = new AtomicInteger();
   final AtomicInteger sharedMetadataMisses = new AtomicInteger();
 
@@ -423,7 +431,7 @@ final class Library {
                 h.fullSha256,
                 "" + h.size,
                 VERSION);
-        if (!cache.isEmpty()) metadataByDigest.putIfAbsent(digestKey, cache);
+        if (!cache.isEmpty()) rememberMetadata(digestKey, cache);
       } else {
         sharedMetadataHits.incrementAndGet();
       }
@@ -531,7 +539,7 @@ final class Library {
     // Publish after persistence succeeds. This avoids sharing data from an
     // analysis that failed before its database update was committed.
     if (!strict && issue.isEmpty()) {
-      metadataByDigest.putIfAbsent(digestKey, t.toJson().put("rate", rate).toString());
+      rememberMetadata(digestKey, t.toJson().put("rate", rate).toString());
     }
   }
 
