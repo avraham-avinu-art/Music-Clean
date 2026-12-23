@@ -663,6 +663,21 @@ final class Library {
   }
 
   void identify() throws Exception {
+    if (mode == 6) {
+      String rule = new JSONObject(one("SELECT config FROM runs WHERE id=" + run))
+          .optString("customRule", "");
+      if (rule.isEmpty() || count("experiments WHERE name=?", rule) == 0)
+        throw new IllegalArgumentException("לא נבחרו כללי סריקה מותאמים");
+      sql("DELETE FROM trial_hits");
+      Trials.calculate(this, run, rule, 1, policy == 3);
+      sql("INSERT OR IGNORE INTO groupset SELECT ?,?,('custom-'||a||'-'||b),a,?"
+          + " FROM trial_hits WHERE side=1",
+          run, "מותאם אישית", "התאמה לפי כללי הסריקה המותאמים");
+      sql("INSERT OR IGNORE INTO groupset SELECT ?,?,('custom-'||a||'-'||b),b,?"
+          + " FROM trial_hits WHERE side=1",
+          run, "מותאם אישית", "התאמה לפי כללי הסריקה המותאמים");
+      return;
+    }
     // Content auditing is independent from the original device/catalog engines.
     // Only the explicitly selected content-only mode emits content groups.
     if (mode == 4) {
