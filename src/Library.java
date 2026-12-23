@@ -664,8 +664,10 @@ final class Library {
     if (mode == 4 || mode == 2 || mode == 3) {
       progress = "חיפוש קבצים עם חתימות תוכן זהות";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
-      if (audioContent)
+      if (audioContent) {
+        progress = "חיפוש כפילויות לפי תוכן שמע";
         contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
+      }
     }
     if (mode == 4) return;
     Store store = Store.get(ctx);
