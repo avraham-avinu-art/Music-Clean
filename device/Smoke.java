@@ -705,6 +705,16 @@ public class Smoke extends Instrumentation {
               && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio content opt-out");
       report.putString("audioContent", "opt-out preserves full-file groups");
+      checkpoint("audio preference persistence");
+      l.prefs.edit().putBoolean("scan_audio_content", false).commit();
+      ScanWizard restoredOff = new ScanWizard(a, new Scope(), false);
+      require(!restoredOff.scope.audioContent, "audio preference off not restored");
+      l.prefs.edit().putBoolean("scan_audio_content", true).commit();
+      ScanWizard restoredOn = new ScanWizard(a, new Scope(), false);
+      require(restoredOn.scope.audioContent, "audio preference on not restored");
+      l.prefs.edit().remove("scan_audio_content").commit();
+      ScanWizard defaultOn = new ScanWizard(a, new Scope(), false);
+      require(defaultOn.scope.audioContent, "audio preference default changed");
       checkpoint("media to folder");
       Scope folder = new Scope();
       folder.mode = 4;
