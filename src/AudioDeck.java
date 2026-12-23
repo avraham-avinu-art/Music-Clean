@@ -110,6 +110,19 @@ final class AudioDeck {
     SeekBar seek = new SeekBar(a);
     seek.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);
     seek.setContentDescription("מיקום השמעה");
+    for (int i = 0; i < ids.size(); i++) {
+      final int at = i;
+      long fileId = ids.get(i);
+      LinearLayout card = a.row();
+      TextView filename = a.text(a.l.one("SELECT name FROM files WHERE id=" + fileId),
+          15, INK, a.medium);
+      a.equal(card, filename);
+      TextView play = a.text("▶", 21, MINT, a.medium);
+      play.setContentDescription("השמעת הקובץ " + filename.getText());
+      play.setOnClickListener(v -> start(ids, at, true));
+      card.addView(play, a.dp(48), a.dp(48));
+      a.add(card);
+    }
     a.add(seek);
     seek.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
@@ -121,28 +134,19 @@ final class AudioDeck {
 
           public void onStopTrackingTouch(SeekBar b) {}
         });
-    a.button(
-        "השמעה או השהיה",
-        () -> {
-          if (ready) pause();
-          else start(ids, 0, false);
-        });
-    for (int d : new int[] {-1, 1})
-      a.button(
-          d == 1 ? "הבא" : "הקודם",
-          () -> start(ids, ids.indexOf(queue.isEmpty() ? -1L : queue.get(current)) + d, false));
-    for (int d : new int[] {-10, 10})
-      a.button(
-          d > 0 ? "10 שניות קדימה" : "10 שניות אחורה",
-          () -> {
-            if (ready) player.seekTo(Math.max(0, player.getCurrentPosition() + 1000 * d));
-          });
-    a.note("בחירת עותק אחר תשמור על נקודת ההשמעה במידת האפשר.");
-    for (int i = 0; i < ids.size(); i++) {
-      int at = i;
-      a.button(
-          a.l.one("SELECT name FROM files WHERE id=" + ids.get(i)), () -> start(ids, at, true));
-    }
+    // Compact comparison: individual file choices above the shared seekbar.
+    // The transport has one icon control; no next/previous or skip buttons.
+    LinearLayout transport = a.row();
+    TextView toggle = a.text("▶", 24, MINT, a.medium);
+    toggle.setContentDescription("הפעלה או השהיה");
+    toggle.setOnClickListener(v -> {
+      if (ready) pause();
+      else start(ids, 0, false);
+      toggle.setText(ready && player != null && player.isPlaying() ? "Ⅱ" : "▶");
+    });
+    transport.addView(toggle, a.dp(52), a.dp(48));
+    a.equal(transport, a.text("הפעלה / השהיה", 15, SOFT, a.regular));
+    a.add(transport);
     a.ui.post(
         new Runnable() {
           public void run() {
