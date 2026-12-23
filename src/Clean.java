@@ -1390,9 +1390,13 @@ public final class Clean extends Activity {
     for (long id : ids) {
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
-        h(caption(c));
-        note(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
-            + " · " + location(s(c, "k")));
+        LinearLayout card = row();
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(surface(PANEL));
+        card.addView(text(caption(c), 16, INK, medium));
+        card.addView(text(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
+            + " · " + location(s(c, "k")), 13, SOFT, regular));
         LinearLayout actions = row();
         TextView listen = text("▶", 22, MINT, medium);
         listen.setContentDescription("השמעת קובץ " + s(c, "name"));
@@ -1415,16 +1419,11 @@ public final class Clean extends Activity {
           });
           equal(actions, remove);
         }
-        add(actions);
+        card.addView(actions);
+        add(card);
       }
     }
-    button("ניהול הקבצים המסומנים · " + picks.size(), () -> {
-      if (picks.isEmpty()) {
-        toast("סמנו תחילה קבצים");
-        return;
-      }
-      go(this::management);
-    });
+
   }
 
   void play(List<Long> ids) {
