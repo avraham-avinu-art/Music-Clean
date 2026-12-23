@@ -763,6 +763,7 @@ final class Library {
     // provider through the same global concurrency. A volume's provider may
     // serialize reads internally; one active reader avoids competing seeks.
     ConcurrentHashMap<String, Semaphore> volumeGates = new ConcurrentHashMap<>();
+    ConcurrentHashMap<String, AtomicInteger> readsByStorage = new ConcurrentHashMap<>();
     int pending = 0;
     try (Cursor rows = query("SELECT id,volume,uri FROM files WHERE r=" + run + " ORDER BY id")) {
       int total = rows.getCount();
@@ -800,6 +801,8 @@ final class Library {
               finally {
                 gate.release();
               }
+              readsByStorage.computeIfAbsent(storageKey, key -> new AtomicInteger())
+                  .incrementAndGet();
               progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
               return null;
             });
@@ -809,6 +812,10 @@ final class Library {
         }
       }
       while (pending-- > 0) results.take().get();
+      // Per-backend counts help compare future concurrency policies without
+      // exposing individual filenames or requiring another pass over files.
+      for (Map.Entry<String, AtomicInteger> entry : readsByStorage.entrySet())
+        event("קריאות לפי אחסון", entry.getKey() + " · " + entry.getValue().get());
     } finally {
       pool.shutdownNow();
       while (!pool.awaitTermination(1, TimeUnit.SECONDS)) progress = "ממתינים לסיום הקריאה מהכונן";
