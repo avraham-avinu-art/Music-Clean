@@ -853,13 +853,16 @@ final class Library {
    */
   Set<Long> exactOnlyCandidates() throws Exception {
     Set<Long> eligible = new HashSet<>();
+    // Aggregate once per scope and known size instead of running two
+    // correlated EXISTS probes for each discovered file.
     String sql =
-        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 "
-            + "OR EXISTS (SELECT 1 FROM files u WHERE u.r=f.r AND u.scope=f.scope "
-            + "AND u.id<>f.id AND u.bytes<=0) "
-            + "OR EXISTS (SELECT 1 FROM files p WHERE p.r=f.r AND p.scope=f.scope "
-            + "AND p.id<>f.id AND p.bytes=f.bytes))";
-    try (Cursor c = query(sql, "" + run)) {
+        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
+            + "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
+            + "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
+            + "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
+            + "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
+            + "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)";
+    try (Cursor c = query(sql, "" + run, "" + run, "" + run)) {
       while (c.moveToNext()) {
         check();
         eligible.add(c.getLong(0));
