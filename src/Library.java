@@ -592,7 +592,9 @@ final class Library {
       String kind = "תוכן", why = "Store.duplicateUri";
       if (ref.isEmpty()) {
         DuplicateDetector.Match m = detector.metadataMatch(x, tags);
-        if (!m.found() && audioContent) {
+        // Source parity: the device detector decides whether acoustic evidence
+        // is needed. The optional content-audit switch must not alter it.
+        if (!m.found()) {
           List<String> refs = detector.acousticCandidates(x, tags);
           if (!refs.isEmpty()) {
             String acousticKey = h.fullSha256 + ":" + h.size;
@@ -661,7 +663,9 @@ final class Library {
   }
 
   void identify() throws Exception {
-    if (mode == 4 || mode == 2 || mode == 3) {
+    // Content auditing is independent from the original device/catalog engines.
+    // Only the explicitly selected content-only mode emits content groups.
+    if (mode == 4) {
       progress = "חיפוש קבצים עם חתימות תוכן זהות";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
       if (audioContent) {
@@ -714,7 +718,8 @@ final class Library {
             if (index.inTransaction()) index.endTransaction();
           }
         }
-        if (mode == 2 || mode == 3) Unified.expand(this, store, settings, scope);
+        // Do not add a second, independent acoustic/evidence pass to source
+        // parity scans. Device and catalog groups remain separately inspectable.
         if (catalog) {
           progress = "קיבוץ הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
