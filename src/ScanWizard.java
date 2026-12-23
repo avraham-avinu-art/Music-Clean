@@ -239,7 +239,7 @@ final class ScanWizard {
           scope.mode = 4;
           a.onBackPressed();
         });
-    a.note("חיפוש קבצים זהים ושמע זהה בקובצי MP3 גם כשהתגיות שונות.");
+    a.note("חיפוש קבצים זהים. זיהוי תוכן שמע הוא אפשרות נפרדת לבחירת המשתמש.");
     a.button(
         "השוואה · " + a.policies[scope.policy],
         () ->
@@ -260,6 +260,8 @@ final class ScanWizard {
                   scope.mode = i;
                   a.refresh();
                 }));
+    a.option("זיהוי תוכן שמע (ללא תלות בתגיות)", scope.audioContent)
+        .setOnCheckedChangeListener((v, on) -> scope.audioContent = on);
     a.option("קריאה מחדש של כל הקבצים", scope.strict)
         .setOnCheckedChangeListener((v, on) -> scope.strict = on);
     a.primary("חזרה למיקומים", a::onBackPressed);
