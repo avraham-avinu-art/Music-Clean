@@ -13,13 +13,14 @@ final class Trials {
     "התעלמות מסדר המילים",
     "זיהוי כינויים לפי מילון האמנים",
     "דרישת גרסה תואמת",
-    "הפרש נפח עד 10%",
+    "הגבלת הפרש נפח (אחוז ניתן לכיוון)",
     "קבלת התאמה חכמה של שמות האמנים",
     "שימוש בשם הקובץ כאשר הכותרת חסרה",
     "דרישת שם אלבום תואם כששני הצדדים מציינים אלבום"
   };
 
   static void schema(Library l) {
+    l.sql("CREATE TABLE IF NOT EXISTS experiment_limits(name TEXT PRIMARY KEY,size_percent INTEGER NOT NULL DEFAULT 10)");
     l.sql(
         "CREATE TABLE IF NOT EXISTS trial_keys(f INTEGER PRIMARY KEY,scope TEXT,title TEXT,d"
             + " INTEGER)");
@@ -64,6 +65,12 @@ final class Trials {
       flags = config.getInt(0);
       delta = config.getLong(1);
     }
+    long sizePercent = 10;
+    if (name != null) {
+      String saved = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", name);
+      if (!saved.isEmpty()) sizePercent = Long.parseLong(saved);
+    }
+    if (sizePercent < 0 || sizePercent > 100) throw new IllegalArgumentException("הגבלת נפח לא תקינה");
     l.sql("DELETE FROM trial_keys");
     try (Cursor c =
         l.query(
@@ -105,7 +112,7 @@ final class Trials {
         // Apply the optional 10% limit only when both sizes are known.
         long sizeA = c.getLong(6), sizeB = c.getLong(7);
         if ((flags & 16) != 0 && sizeA > 0 && sizeB > 0
-            && Math.abs(sizeA - sizeB) > Math.max(sizeA, sizeB) / 10)
+            && Math.abs(sizeA - sizeB) > Math.max(sizeA, sizeB) * sizePercent / 100)
           continue;
         boolean same =
             text(a, flags).equals(text(b, flags))
@@ -125,10 +132,12 @@ final class Trials {
     if (name == null) return "קטלוג";
     try (Cursor c = l.query("SELECT * FROM experiments WHERE name=?", name)) {
       if (!c.moveToFirst()) throw new IllegalArgumentException();
+      String limit = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", name);
       return new JSONObject()
           .put("name", name)
           .put("delta", c.getLong(1))
           .put("flags", c.getInt(2))
+          .put("sizePercent", limit.isEmpty() ? 10 : Integer.parseInt(limit))
           .toString();
     }
   }
