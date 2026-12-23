@@ -72,6 +72,14 @@ def verify_exact_only_filter():
         "OR EXISTS (SELECT 1 FROM files p WHERE p.r=f.r AND p.scope=f.scope "
         "AND p.id<>f.id AND p.bytes=f.bytes))"
     )
+    grouped_query = (
+        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
+        "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
+        "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
+        "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
+        "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
+        "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)"
+    )
     for seed in range(60):
         randomizer = random.Random(seed + 30000)
         db = sqlite3.connect(":memory:")
@@ -88,6 +96,8 @@ def verify_exact_only_filter():
             entries.append((i + 1, 1, scope, size, full))
         db.executemany("INSERT INTO files VALUES(?,?,?,?,?)", entries)
         selected = {row[0] for row in db.execute(query, (1,))}
+        grouped_selected = {row[0] for row in db.execute(grouped_query, (1, 1, 1))}
+        assert selected == grouped_selected, (seed, "grouped filter differs")
         groups = {}
         for file_id, run, scope, size, full in entries:
             groups.setdefault((scope, full), set()).add(file_id)
