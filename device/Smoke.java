@@ -723,6 +723,18 @@ public class Smoke extends Instrumentation {
           l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio opt-out emitted audio group");
 
+      checkpoint("experiment evidence controls");
+      l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
+          "qa-evidence", 5000, 64 | 128 | 16);
+      l.sql("INSERT OR REPLACE INTO experiment_limits(name,size_percent) VALUES(?,?)",
+          "qa-evidence", 7);
+      org.json.JSONObject evidenceConfig = new org.json.JSONObject(Trials.summary(l, "qa-evidence"));
+      require(evidenceConfig.getInt("delta") == 5000
+              && evidenceConfig.getInt("sizePercent") == 7
+              && evidenceConfig.getInt("flags") == (64 | 128 | 16),
+          "experimental evidence settings not persisted");
+      l.sql("DELETE FROM experiment_limits WHERE name=?", "qa-evidence");
+      l.sql("DELETE FROM experiments WHERE name=?", "qa-evidence");
       checkpoint("audio preference persistence");
       l.prefs.edit().putBoolean("scan_audio_content", false).commit();
       ScanWizard restoredOff = new ScanWizard(a, new Scope(), false);
