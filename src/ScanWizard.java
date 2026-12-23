@@ -18,6 +18,9 @@ final class ScanWizard {
     l = a.l;
     this.scope = scope;
     this.editing = editing;
+    // Persist the user's choice across new scan wizards. The library-edit
+    // flow does not modify the scan preference.
+    if (!editing) scope.audioContent = l.prefs.getBoolean("scan_audio_content", true);
   }
 
   void add(String u) {
@@ -278,6 +281,7 @@ final class ScanWizard {
     }
     String config = scope.snapshot();
     if (editing) scope.saveLibrary(l);
+    else l.prefs.edit().putBoolean("scan_audio_content", scope.audioContent).apply();
     a.start(config);
   }
 }
