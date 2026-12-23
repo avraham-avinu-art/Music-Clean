@@ -765,6 +765,27 @@ public class Smoke extends Instrumentation {
       require(customSnapshot.getInt("mode") == 6
               && "custom-qa".equals(customSnapshot.getString("customRule")),
           "custom scan selection lost");
+      // Execute the custom scan end-to-end, not just serialize its settings.
+      l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
+          "custom-qa", 5000, 1);
+      l.sql("INSERT OR REPLACE INTO experiment_weights(name,config) VALUES(?,?)",
+          "custom-qa", new org.json.JSONObject()
+              .put("artist", 0).put("title", 100).put("filename", 0)
+              .put("album", 0).put("duration", 0).put("date", 0)
+              .put("size", 0).put("threshold", 100)
+              .put("similarity", 100).toString());
+      Scope actualCustom = new Scope();
+      actualCustom.add(root("A"));
+      actualCustom.mode = 6;
+      actualCustom.customRule = "custom-qa";
+      long customRun = scan(l, actualCustom.snapshot(), 3);
+      require(l.count("files WHERE r=" + customRun) == 3,
+          "custom scan failed to discover files");
+      require(l.count("groupset WHERE r=" + customRun
+              + " AND engine NOT IN ('מותאם אישית')") == 0,
+          "source engine leaked into custom scan");
+      l.sql("DELETE FROM experiment_weights WHERE name=?", "custom-qa");
+      l.sql("DELETE FROM experiments WHERE name=?", "custom-qa");
       checkpoint("experiment evidence controls");
       l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
           "qa-evidence", 5000, 64 | 128 | 16);
