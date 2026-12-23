@@ -1379,6 +1379,21 @@ public final class Clean extends Activity {
           remove.setMinHeight(dp(48));
           remove.setContentDescription("בדיקת מחיקת קובץ " + s(c, "name"));
           remove.setOnClickListener(v -> {
+            if (!picks.isEmpty() && !(picks.size() == 1 && picks.contains(id))) {
+              new AlertDialog.Builder(this)
+                  .setTitle("בחירת קובץ למחיקה")
+                  .setMessage("כבר סומנו " + picks.size()
+                      + " קבצים לפעולה מרוכזת. כדי לבדוק מחיקה של העותק הזה בלבד, "
+                      + "יש לבטל את הבחירה הקודמת. לא תבוצע מחיקה ללא אישור נוסף.")
+                  .setNegativeButton("השארת הסימונים", null)
+                  .setPositiveButton("בדיקת העותק הזה", (dialog, which) -> {
+                    picks.clear();
+                    picks.add(id);
+                    go(this::management);
+                  })
+                  .show();
+              return;
+            }
             picks.clear();
             picks.add(id);
             go(this::management);
