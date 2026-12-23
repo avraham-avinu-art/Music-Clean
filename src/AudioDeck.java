@@ -113,15 +113,14 @@ final class AudioDeck {
     for (int i = 0; i < ids.size(); i++) {
       final int at = i;
       long fileId = ids.get(i);
-      LinearLayout card = a.row();
-      TextView filename = a.text(a.l.one("SELECT name FROM files WHERE id=" + fileId),
-          15, INK, a.medium);
-      a.equal(card, filename);
-      TextView play = a.text("▶", 21, MINT, a.medium);
-      play.setContentDescription("השמעת הקובץ " + filename.getText());
-      play.setOnClickListener(v -> start(ids, at, true));
-      card.addView(play, a.dp(48), a.dp(48));
-      a.add(card);
+      String filename = a.l.one("SELECT name FROM files WHERE id=" + fileId)
+          .replaceFirst("(?i)\\\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$", "");
+      TextView choice = a.text(filename, 16, INK, a.medium);
+      choice.setBackground(a.surface(PANEL));
+      choice.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
+      choice.setContentDescription("בחירת קובץ להשמעה " + filename);
+      choice.setOnClickListener(v -> start(ids, at, true));
+      a.add(choice);
     }
     a.add(seek);
     seek.setOnSeekBarChangeListener(
@@ -145,7 +144,7 @@ final class AudioDeck {
       toggle.setText(ready && player != null && player.isPlaying() ? "Ⅱ" : "▶");
     });
     transport.addView(toggle, a.dp(52), a.dp(48));
-    a.equal(transport, a.text("הפעלה / השהיה", 15, SOFT, a.regular));
+
     a.add(transport);
     a.ui.post(
         new Runnable() {
@@ -155,9 +154,7 @@ final class AudioDeck {
               seek.setMax(player.getDuration());
               seek.setProgress(player.getCurrentPosition());
               now.setText(
-                  name
-                      + "\n"
-                      + "\u2066"
+                  "\u2066"
                       + a.time(seek.getProgress())
                       + " / "
                       + a.time(seek.getMax())
