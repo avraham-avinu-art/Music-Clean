@@ -27,3 +27,13 @@ Retain safe reuse of verified unchanged file revisions, per-provider read schedu
 
 ## Delivery
 Keep work on feature/staged-scan-prefilter and PR #2 until all checks pass. Do not merge or publish without separate approval. Report any missing acceptance test as unfinished rather than claiming full parity.
+
+## Weighted laboratory implementation status
+The experiment editor now stores independent 0–100 weights for artist/credits, title, filename, album, duration, file modification date and file size, plus a 0–100 decision threshold. Score = 100 * matched known-evidence weight / total known-evidence weight. A missing field is neutral. Duration and size tolerances are separately configurable. This is an **experimental scoring model**, not a modification of the Music-Updater source detector.
+
+**Known limits requiring follow-up before full sign-off:**
+- The current candidate retrieval blocks on matching title, artist or filename within the same scope; pairs without any of these matching keys are not evaluated, even if their other evidence would score highly.
+- The date field currently uses file modification time, not verified publication time.
+- Filename/artist/album comparisons currently use normalized equality and optional upstream artist alias handling; independent fuzzy-similarity curves are not yet implemented.
+- Full source parity on large real-world libraries and comparative speed measurements remain outstanding.
+- Never claim all evidence dimensions or all pair combinations have been exhaustively evaluated until those limits are resolved.
