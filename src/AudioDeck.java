@@ -122,7 +122,7 @@ final class AudioDeck {
       choice.setOnClickListener(v -> start(ids, at, true));
       a.add(choice);
     }
-    a.add(seek);
+    // Seek bar and playback control share one compact transport row.
     seek.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           public void onProgressChanged(SeekBar bar, int progress, boolean user) {
@@ -138,13 +138,15 @@ final class AudioDeck {
     LinearLayout transport = a.row();
     TextView toggle = a.text("▶", 24, MINT, a.medium);
     toggle.setContentDescription("הפעלה או השהיה");
+    toggle.setBackground(a.surface(PANEL));
+    toggle.setGravity(android.view.Gravity.CENTER);
     toggle.setOnClickListener(v -> {
       if (ready) pause();
       else start(ids, 0, false);
       toggle.setText(ready && player != null && player.isPlaying() ? "Ⅱ" : "▶");
     });
     transport.addView(toggle, a.dp(52), a.dp(48));
-
+    a.equal(transport, seek);
     a.add(transport);
     a.ui.post(
         new Runnable() {
@@ -153,6 +155,7 @@ final class AudioDeck {
             if (ready) {
               seek.setMax(player.getDuration());
               seek.setProgress(player.getCurrentPosition());
+              toggle.setText(player.isPlaying() ? "Ⅱ" : "▶");
               now.setText(
                   "\u2066"
                       + a.time(seek.getProgress())
