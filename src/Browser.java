@@ -131,6 +131,8 @@ final class Browser extends BaseAdapter {
     clear.setContentDescription("ניקוי החיפוש");
     line.addView(clear, a.dp(48), a.dp(48));
     a.add(line);
+    // Duplicate results need only a search field, not sort/direction/filter bars.
+    if (!groups) {
     LinearLayout bar = a.row();
     a.equal(
         bar,
@@ -172,6 +174,7 @@ final class Browser extends BaseAdapter {
             st.field.isEmpty() && st.level < 0 && a.filter.isEmpty() ? "סינון" : "סינון ✓",
             this::filter));
     a.add(bar);
+    }
     if (!groups) a.selection();
     counter = a.label("טוען…", 14, SOFT);
     a.scroll.removeView(a.page);
@@ -463,6 +466,7 @@ final class Browser extends BaseAdapter {
   void open(int pos) {
     Item t = getItem(pos);
     if (t == null) return;
+    remember();
     if (groups) a.go(() -> a.groupPage("מאוחד", "" + t.id));
     else a.go(() -> a.file(t.id));
   }
