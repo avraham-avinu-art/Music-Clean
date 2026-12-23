@@ -624,6 +624,8 @@ public final class Clean extends Activity {
     hero.setOnClickListener(v -> go(this::libraryPage));
     add(hero);
     primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
+    // Always expose the diagnostic workbench, including on first launch.
+    button("מעבדת ניסויים וכיול זיהוי כפילויות", () -> go(this::lab));
     String condition = " FROM collection JOIN files ON id=f WHERE removed=0";
     Browser.io.execute(
         () -> {
@@ -705,8 +707,9 @@ public final class Clean extends Activity {
           if (!busy) go(wizard::options);
         });
     technical("גרסת המנוע והמילון", VERSION);
+    button("הגדרת משקלים, דמיון וספי התאמה", () -> go(this::experiments));
     if (r == 0) {
-      note("לאחר סריקה יופיעו כאן כלי ההשוואה והדוחות.");
+      note("אפשר להגדיר ולשמור ניסויים כבר עכשיו. כדי להריץ השוואה מול מנגנוני המקור, יש לבצע סריקה תחילה.");
       return;
     }
     button(
@@ -721,7 +724,7 @@ public final class Clean extends Activity {
           offset = 0;
           go(this::rawGroups);
         });
-    button("ניסויים והשוואת כללים", () -> go(this::experiments));
+
     button("דוחות, מדדים וייצוא", () -> go(this::reports));
     button(
         "איפוס תצורות ניסוי",
