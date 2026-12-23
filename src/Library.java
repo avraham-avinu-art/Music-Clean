@@ -322,6 +322,8 @@ final class Library {
   // during one scan. Negative lookups are not cached: another worker may
   // publish the missing metadata later in the same run.
   final ConcurrentHashMap<String, String> metadataByDigest = new ConcurrentHashMap<>();
+  final AtomicInteger sharedMetadataHits = new AtomicInteger();
+  final AtomicInteger sharedMetadataMisses = new AtomicInteger();
 
   boolean reuse(Cursor c) {
     if (strict || !s(c, "uri").startsWith("content://media/")) return false;
@@ -413,6 +415,7 @@ final class Library {
     if (!strict) {
       cache = metadataByDigest.get(digestKey);
       if (cache == null) {
+        sharedMetadataMisses.incrementAndGet();
         cache =
             one(
                 "SELECT tags FROM files JOIN runs ON runs.id=r WHERE full=? AND bytes=? AND"
@@ -421,6 +424,8 @@ final class Library {
                 "" + h.size,
                 VERSION);
         if (!cache.isEmpty()) metadataByDigest.putIfAbsent(digestKey, cache);
+      } else {
+        sharedMetadataHits.incrementAndGet();
       }
     }
     AudioMetadata.Value t;
@@ -920,6 +925,8 @@ final class Library {
             strict = o.optBoolean("strict", false);
             cached.set(0);
             metadataByDigest.clear();
+            sharedMetadataHits.set(0);
+            sharedMetadataMisses.set(0);
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
@@ -976,6 +983,9 @@ final class Library {
             candidateCensus();
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event("מטמון מטא־דאטה",
+                "פגיעות בזיכרון: " + sharedMetadataHits.get()
+                    + " · חיפושי מטמון במסד: " + sharedMetadataMisses.get());
             event(
                 "אופן הקריאה",
                 "קריאה ישירה: "
