@@ -2086,6 +2086,28 @@ public final class Clean extends Activity {
     try (Cursor c = l.query("SELECT name FROM experiments ORDER BY name")) {
       while (c.moveToNext()) names.add(c.getString(0));
     }
+    if (!names.isEmpty())
+      button("טעינת ניסוי שמור לעריכה", () ->
+          choose("בחרו ניסוי לעריכה", names.toArray(new String[0]), i -> {
+            String selected = names.get(i);
+            try (Cursor saved = l.query("SELECT delta,norm FROM experiments WHERE name=?", selected)) {
+              if (!saved.moveToFirst()) return;
+              name.setText(selected);
+              delta.setText("" + saved.getLong(0));
+              int bits = saved.getInt(1);
+              for (int k = 0; k < flags.size(); k++)
+                flags.get(k).setChecked((bits & (1 << k)) != 0);
+              String percent = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", selected);
+              sizePercent.setText(percent.isEmpty() ? "10" : percent);
+              org.json.JSONObject config = Trials.weights(l, selected);
+              for (int k = 0; k < weightInputs.size(); k++)
+                weightInputs.get(k).setText("" + config.getInt(Trials.WEIGHT_KEYS[k]));
+              threshold.setText("" + config.getInt("threshold"));
+              toast("הגדרות הניסוי נטענו. ניתן לשנות ולשמור.");
+            } catch (Exception invalid) {
+              toast("לא ניתן לטעון את הגדרות הניסוי");
+            }
+          }));
     if (!names.isEmpty()) h("בחירת ניסוי להפעלה");
     for (String n : names)
       button(
