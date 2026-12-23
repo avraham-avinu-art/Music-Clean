@@ -289,6 +289,7 @@ final class Library {
             null,
             null)) {
       while (c.moveToNext()) {
+        check();
         Uri u = item != null ? item : ContentUris.withAppendedId(base, c.getLong(0));
 
         discover(
