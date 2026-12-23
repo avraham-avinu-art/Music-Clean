@@ -699,7 +699,6 @@ public final class Clean extends Activity {
 
   void lab() {
     screen("בדיקות והשוואת מנגנונים");
-    Cases.menu(this);
     button(
         "סריקה חדשה ובחירת מנגנון",
         () -> {
