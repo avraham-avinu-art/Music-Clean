@@ -235,14 +235,14 @@ final class ScanWizard {
           scope.mode = 2;
           a.onBackPressed();
         });
-    a.note("משווה את תוכן הקבצים ואת פרטי השירים. התאמות שדורשות האזנה יוצגו בנפרד.");
+    a.note("משווה בנפרד את מנגנון המכשיר ומנגנון הקטלוג לפי כללי המקור, ללא הוספת זיהוי עצמאי.");
     a.button(
         "בדיקת תוכן בלבד",
         () -> {
           scope.mode = 4;
           a.onBackPressed();
         });
-    a.note("חיפוש קבצים זהים. זיהוי תוכן שמע הוא אפשרות נפרדת לבחירת המשתמש.");
+    a.note("בדיקת תוכן עצמאית לאבחון בלבד; אינה משנה את תוצאות מנגנוני המקור.");
     a.button(
         "השוואה · " + a.policies[scope.policy],
         () ->
@@ -263,7 +263,8 @@ final class ScanWizard {
                   scope.mode = i;
                   a.refresh();
                 }));
-    a.option("זיהוי תוכן שמע (ללא תלות בתגיות)", scope.audioContent)
+    a.note("האפשרות הבאה משפיעה על בדיקת תוכן בלבד, ולא על כללי זיהוי הכפילויות המקוריים.");
+    a.option("בדיקת חתימת תוכן שמע במצב תוכן בלבד", scope.audioContent)
         .setOnCheckedChangeListener((v, on) -> scope.audioContent = on);
     a.option("קריאה מחדש של כל הקבצים", scope.strict)
         .setOnCheckedChangeListener((v, on) -> scope.strict = on);
