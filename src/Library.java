@@ -317,7 +317,7 @@ final class Library {
   final AtomicInteger cached = new AtomicInteger(),
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
-  boolean strict;
+  boolean strict, audioContent = true;
   // A positive metadata lookup can serve multiple identical-content files
   // during one scan. Negative lookups are not cached: another worker may
   // publish the missing metadata later in the same run.
@@ -664,7 +664,8 @@ final class Library {
     if (mode == 4 || mode == 2 || mode == 3) {
       progress = "חיפוש קבצים עם חתימות תוכן זהות";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
-      contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
+      if (audioContent)
+        contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
     }
     if (mode == 4) return;
     Store store = Store.get(ctx);
@@ -959,6 +960,7 @@ final class Library {
             lock.acquire(3600000);
             JSONObject o = new JSONObject(config);
             strict = o.optBoolean("strict", false);
+            audioContent = o.optBoolean("audioContent", true);
             cached.set(0);
             metadataByDigest.clear();
             synchronized (acousticByDigest) {
