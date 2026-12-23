@@ -247,6 +247,47 @@ final class Trials {
     }
   }
 
+  static String pairExplanation(Library l, long trialId, long first, long second)
+      throws Exception {
+    String saved = l.one("SELECT config FROM trials WHERE id=" + trialId);
+    if (saved.isEmpty()) return "נתוני הניסוי אינם זמינים";
+    JSONObject config = new JSONObject(saved);
+    String name = config.getString("name");
+    JSONObject weights = config.optJSONObject("weights");
+    if (weights == null) weights = weights(l, name);
+    int flags = config.optInt("flags");
+    long delta = config.optLong("delta", 2000);
+    long percent = config.optLong("sizePercent", 10);
+    try (Cursor c = l.query("SELECT a.artist,b.artist,a.title,b.title,"
+        + "a.name,b.name,a.album,b.album,a.duration,b.duration,"
+        + "a.bytes,b.bytes,a.modified,b.modified FROM files a JOIN files b ON b.id=?"
+        + " WHERE a.id=?", "" + second, "" + first)) {
+      if (!c.moveToFirst()) return "הקבצים אינם זמינים";
+      String[] left = {c.getString(0), c.getString(2), c.getString(4), c.getString(6)};
+      String[] right = {c.getString(1), c.getString(3), c.getString(5), c.getString(7)};
+      JSONObject detail = evidenceDetail(weights, left, right, flags,
+          c.getLong(8), c.getLong(9), c.getLong(10), c.getLong(11),
+          c.getLong(12), c.getLong(13), delta, percent);
+      String[] labels = {"אמן וקרדיטים", "כותרת", "שם קובץ", "אלבום",
+          "משך", "תאריך שינוי", "נפח"};
+      StringBuilder out = new StringBuilder();
+      out.append("ציון ניסיוני: ").append(detail.getInt("score"))
+          .append(" / 100 · סף: ").append(weights.getInt("threshold"))
+          .append("\\nמשקל תואם: ").append(detail.getInt("matchedWeight"))
+          .append(" מתוך ").append(detail.getInt("availableWeight"));
+      for (int i = 0; i < WEIGHT_KEYS.length; i++) {
+        JSONObject field = detail.getJSONObject(WEIGHT_KEYS[i]);
+        out.append("\\n").append(labels[i]).append(": ")
+            .append(!field.getBoolean("known") ? "חסר מידע"
+                : field.getBoolean("match") ? "תואם" : "אינו תואם")
+            .append(" · משקל ").append(field.getInt("weight"));
+        if (field.getInt("similarity") >= 0)
+          out.append(" · דמיון ").append(field.getInt("similarity")).append("%");
+      }
+      return out.toString();
+    }
+  }
+
   static String summary(Library l, String name) throws Exception {
     if (name == null) return "קטלוג";
     try (Cursor c = l.query("SELECT * FROM experiments WHERE name=?", name)) {
