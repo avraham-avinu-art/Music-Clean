@@ -325,8 +325,12 @@ final class Library {
   // one tags JSON object per distinct file indefinitely.
   static final int MAX_SHARED_METADATA = 2048;
   final ConcurrentHashMap<String, String> metadataByDigest = new ConcurrentHashMap<>();
-  void rememberMetadata(String key, String value) {
+  // Serialize admission only, not lookups. A concurrent size check alone
+  // could admit more than the configured limit when several workers finish
+  // hashing at the same time.
+  synchronized void rememberMetadata(String key, String value) {
     if (value == null || value.isEmpty()) return;
+    if (metadataByDigest.containsKey(key)) return;
     if (metadataByDigest.size() < MAX_SHARED_METADATA)
       metadataByDigest.putIfAbsent(key, value);
   }
