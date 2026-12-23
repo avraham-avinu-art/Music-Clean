@@ -1849,16 +1849,36 @@ public final class Clean extends Activity {
         boolean valid = num(c, "r") == managementRun && Removal.allowed(l, c);
         ok &= valid;
         sum += num(c, "bytes");
-        button(
-            s(c, "name")
-                + " · "
-                + (valid ? "הסרה מהבחירה" : "מוגן או חסרה הרשאה · הסרה מהבחירה")
-                + "\n"
-                + location(s(c, "k")),
-            () -> {
-              picks.remove(id);
-              refresh();
-            });
+        LinearLayout selectedCard = row();
+        selectedCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+        selectedCard.setBackground(surface(PANEL));
+        LinearLayout info = row();
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView filename = text(s(c, "name"), 15, INK, medium);
+        filename.setSingleLine(true);
+        filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        info.addView(filename);
+        String fullLocation = location(s(c, "k"));
+        int slash = fullLocation.lastIndexOf('/');
+        String directory = slash < 0 ? fullLocation : fullLocation.substring(0, slash);
+        int parent = directory.lastIndexOf('/');
+        TextView path = text("תיקייה: " + (parent < 0 ? directory : directory.substring(parent + 1))
+            + (valid ? "" : " · מוגן או חסרה הרשאה"), 12, SOFT, regular);
+        path.setSingleLine(true);
+        path.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        path.setContentDescription("מיקום מלא: " + fullLocation);
+        info.addView(path);
+        equal(selectedCard, info);
+        TextView removeSelection = text("✕", 22, MINT, medium);
+        removeSelection.setGravity(Gravity.CENTER);
+        removeSelection.setBackground(surface(PANEL));
+        removeSelection.setContentDescription("הסרת " + s(c, "name") + " מהבחירה בלבד");
+        removeSelection.setOnClickListener(v -> {
+          picks.remove(id);
+          refresh();
+        });
+        selectedCard.addView(removeSelection, dp(48), dp(48));
+        add(selectedCard);
       }
     }
     String ids = selected(new ArrayList<>(picks));
