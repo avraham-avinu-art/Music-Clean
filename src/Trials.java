@@ -65,6 +65,9 @@ final class Trials {
     int threshold = source.optInt("threshold", 65);
     if (threshold < 0 || threshold > 100) throw new IllegalArgumentException("סף לא תקין");
     result.put("threshold", threshold);
+    int similarity = source.optInt("similarity", 100);
+    if (similarity < 0 || similarity > 100) throw new IllegalArgumentException("סף דמיון לא תקין");
+    result.put("similarity", similarity);
     return result;
   }
 
@@ -73,20 +76,42 @@ final class Trials {
         && text(a, flags).equals(text(b, flags));
   }
 
-  static int weightedScore(JSONObject w, String[] a, String[] b, int flags,
+  static int textSimilarity(String a, String b, int flags) {
+    if (a == null || b == null || a.trim().isEmpty() || b.trim().isEmpty()) return -1;
+    a = text(a, flags);
+    b = text(b, flags);
+    if (a.equals(b)) return 100;
+    if (a.isEmpty() || b.isEmpty()) return -1;
+    // Bounded edit-distance computation. This is experimental evidence only.
+    if (a.length() > 256 || b.length() > 256) return 0;
+    int[] prev = new int[b.length() + 1], next = new int[b.length() + 1];
+    for (int j = 0; j <= b.length(); j++) prev[j] = j;
+    for (int i = 1; i <= a.length(); i++) {
+      next[0] = i;
+      for (int j = 1; j <= b.length(); j++)
+        next[j] = Math.min(Math.min(next[j - 1] + 1, prev[j] + 1),
+            prev[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+      int[] tmp = prev; prev = next; next = tmp;
+    }
+    return Math.max(0, 100 - 100 * prev[b.length()] / Math.max(a.length(), b.length()));
+  }
+
+  static JSONObject evidenceDetail(JSONObject w, String[] a, String[] b, int flags,
       long durationA, long durationB, long bytesA, long bytesB,
-      long dateA, long dateB, long durationLimit, long sizePercent) {
-    int points = 0, available = 0;
+      long dateA, long dateB, long durationLimit, long sizePercent) throws Exception {
+    JSONObject detail = new JSONObject();
+    int matched = 0, available = 0;
+    int similarityFloor = w.optInt("similarity", 100);
     for (int i = 0; i < WEIGHT_KEYS.length; i++) {
       int weight = w.optInt(WEIGHT_KEYS[i], DEFAULT_WEIGHTS[i]);
-      if (weight == 0) continue;
       boolean known, match;
-      if (i <= 3) {
-        known = a[i] != null && b[i] != null
-            && !a[i].trim().isEmpty() && !b[i].trim().isEmpty();
-        match = known && sameText(a[i], b[i], flags);
-        if (i == 0 && known && !match && (flags & 4) != 0)
-          match = SingerCredits.equivalent(a[i], b[i]);
+      int similarity = -1;
+      if (i < 4) {
+        similarity = textSimilarity(a[i], b[i], flags);
+        known = similarity >= 0;
+        if (i == 0 && known && (flags & 4) != 0
+            && SingerCredits.equivalent(a[i], b[i])) similarity = 100;
+        match = known && similarity >= similarityFloor;
       } else if (i == 4) {
         known = durationA > 0 && durationB > 0;
         match = known && Math.abs(durationA - durationB) <= durationLimit;
@@ -98,12 +123,28 @@ final class Trials {
         match = known && Math.abs(bytesA - bytesB)
             <= Math.max(bytesA, bytesB) * sizePercent / 100;
       }
-      if (known) {
+      if (known && weight > 0) {
         available += weight;
-        if (match) points += weight;
+        if (match) matched += weight;
       }
+      detail.put(WEIGHT_KEYS[i], new JSONObject()
+          .put("weight", weight).put("known", known)
+          .put("match", match).put("similarity", similarity));
     }
-    return available == 0 ? -1 : (int) (100L * points / available);
+    detail.put("score", available == 0 ? -1 : (int) (100L * matched / available));
+    detail.put("matchedWeight", matched).put("availableWeight", available);
+    return detail;
+  }
+
+  static int weightedScore(JSONObject w, String[] a, String[] b, int flags,
+      long durationA, long durationB, long bytesA, long bytesB,
+      long dateA, long dateB, long durationLimit, long sizePercent) {
+    try {
+      return evidenceDetail(w, a, b, flags, durationA, durationB,
+          bytesA, bytesB, dateA, dateB, durationLimit, sizePercent).getInt("score");
+    } catch (Exception invalid) {
+      throw new IllegalArgumentException(invalid);
+    }
   }
 
   static void calculate(Library l, long r, String name, int side, boolean cross) throws Exception {
