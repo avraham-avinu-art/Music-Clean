@@ -94,9 +94,18 @@ def verify_exact_only_filter():
         for members in groups.values():
             if len(members) > 1:
                 # Every real duplicate must survive the prefilter.
-                # The test's synthetic full hashes must also model size
-                # consistently for known-size files.
                 assert members <= selected, (seed, members - selected)
+        # Compare the final exact-content groups, not only candidate
+        # inclusion. The filtered scan must emit the same memberships.
+        def duplicate_groups(ids):
+            result = {}
+            for file_id, _, scope, _, digest in entries:
+                if file_id in ids:
+                    result.setdefault((scope, digest), set()).add(file_id)
+            return {key: frozenset(members) for key, members in result.items()
+                    if len(members) > 1}
+        all_ids = {row[0] for row in entries}
+        assert duplicate_groups(all_ids) == duplicate_groups(selected), seed
         db.close()
 
 verify_exact_only_filter()
