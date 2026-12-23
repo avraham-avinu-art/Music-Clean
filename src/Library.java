@@ -336,6 +336,16 @@ final class Library {
   }
   final AtomicInteger sharedMetadataHits = new AtomicInteger();
   final AtomicInteger sharedMetadataMisses = new AtomicInteger();
+  // Acoustic decoding is expensive. Identical full SHA-256 payloads can
+  // share a successful result within one run; failures are never cached.
+  final Map<String, AcousticFingerprint.Result> acousticByDigest =
+      new LinkedHashMap<String, AcousticFingerprint.Result>(64, .75f, true) {
+        @Override protected boolean removeEldestEntry(
+            Map.Entry<String, AcousticFingerprint.Result> entry) {
+          return size() > 128;
+        }
+      };
+  final AtomicInteger acousticReuseHits = new AtomicInteger();
 
   boolean reuse(Cursor c) {
     if (strict || !s(c, "uri").startsWith("content://media/")) return false;
@@ -585,7 +595,21 @@ final class Library {
         if (!m.found()) {
           List<String> refs = detector.acousticCandidates(x, tags);
           if (!refs.isEmpty()) {
-            AcousticFingerprint.Result fp = AcousticFingerprint.read(ctx, Uri.parse(u), () -> stop);
+            String acousticKey = h.fullSha256 + ":" + h.size;
+            AcousticFingerprint.Result fp;
+            synchronized (acousticByDigest) {
+              fp = strict ? null : acousticByDigest.get(acousticKey);
+            }
+            if (fp != null) {
+              acousticReuseHits.incrementAndGet();
+            } else {
+              fp = AcousticFingerprint.read(ctx, Uri.parse(u), () -> stop);
+              if (!strict && fp != null && fp.usable) {
+                synchronized (acousticByDigest) {
+                  acousticByDigest.put(acousticKey, fp);
+                }
+              }
+            }
             m = detector.acousticMatch(refs, fp);
             event("מועמדי שמע", id + " " + refs + " " + fp.reason);
           }
@@ -937,6 +961,10 @@ final class Library {
             strict = o.optBoolean("strict", false);
             cached.set(0);
             metadataByDigest.clear();
+            synchronized (acousticByDigest) {
+              acousticByDigest.clear();
+            }
+            acousticReuseHits.set(0);
             sharedMetadataHits.set(0);
             sharedMetadataMisses.set(0);
             staged.set(0);
@@ -995,6 +1023,8 @@ final class Library {
             candidateCensus();
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event("שימוש חוזר בניתוח אקוסטי",
+                "תוצאות שחסכו ניתוח חוזר: " + acousticReuseHits.get());
             event("מטמון מטא־דאטה",
                 "פגיעות בזיכרון: " + sharedMetadataHits.get()
                     + " · חיפושי מטמון במסד: " + sharedMetadataMisses.get());
