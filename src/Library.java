@@ -845,6 +845,29 @@ final class Library {
             + " · יתר הקבצים עדיין נבדקים לזיהוי שמע והקלטה");
   }
 
+  /**
+   * Exact-file-only mode: no other file in the scope can have identical
+   * bytes if its known size differs. A file with unknown size can match
+   * anything, so every file in that scope remains eligible.
+   * Other modes require audio/recording analysis and never use this filter.
+   */
+  Set<Long> exactOnlyCandidates() throws Exception {
+    Set<Long> eligible = new HashSet<>();
+    String sql =
+        "SELECT f.id FROM files f WHERE f.r=? AND (f.bytes<=0 "
+            + "OR EXISTS (SELECT 1 FROM files u WHERE u.r=f.r AND u.scope=f.scope "
+            + "AND u.id<>f.id AND u.bytes<=0) "
+            + "OR EXISTS (SELECT 1 FROM files p WHERE p.r=f.r AND p.scope=f.scope "
+            + "AND p.id<>f.id AND p.bytes=f.bytes))";
+    try (Cursor c = query(sql, "" + run)) {
+      while (c.moveToNext()) {
+        check();
+        eligible.add(c.getLong(0));
+      }
+    }
+    return eligible;
+  }
+
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
@@ -858,6 +881,8 @@ final class Library {
     AtomicInteger reused = new AtomicInteger();
     java.util.concurrent.atomic.AtomicLong avoidedBytes = new java.util.concurrent.atomic.AtomicLong();
     int pending = 0;
+    Set<Long> eligible = mode == 4 ? exactOnlyCandidates() : null;
+    AtomicInteger skippedExact = new AtomicInteger();
     // Process obvious exact-byte-size candidate groups first, so their
     // results can become available earlier. This is ordering only: every
     // remaining file is still read for audio and recording comparisons.
@@ -872,6 +897,11 @@ final class Library {
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
+        if (eligible != null && !eligible.contains(id)) {
+          skippedExact.incrementAndGet();
+          progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
+          continue;
+        }
         String volume = rows.getString(1);
         // SAF providers may expose multiple logical volumes through one
         // serial backend. Gate by provider authority for those URIs.
@@ -924,6 +954,8 @@ final class Library {
       while (pending-- > 0) results.take().get();
       // Count only validated cache hits: no estimate is treated as a saved
       // read unless the unchanged-file revision check actually succeeded.
+      event("סינון כפילות קובץ",
+          "קבצים ללא מועמד לפי גודל במצב קובץ בלבד: " + skippedExact.get());
       event("חיסכון בקריאה",
           "קבצים מהמטמון: " + reused.get()
               + " · בתים שלא נקראו מחדש: " + avoidedBytes.get());
