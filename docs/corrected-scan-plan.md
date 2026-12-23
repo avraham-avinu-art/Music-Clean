@@ -37,3 +37,8 @@ The experiment editor now stores independent 0–100 weights for artist/credits,
 - Filename/artist/album comparisons currently use normalized equality and optional upstream artist alias handling; independent fuzzy-similarity curves are not yet implemented.
 - Full source parity on large real-world libraries and comparative speed measurements remain outstanding.
 - Never claim all evidence dimensions or all pair combinations have been exhaustively evaluated until those limits are resolved.
+
+## Pair diagnostics and source-versus-experiment UI
+The trial editor exposes an independent 0–100 textual similarity threshold (bounded Levenshtein edit-distance) and separate weights for artist, title, filename, album, duration, modification date and file size. Each changed pair has a detailed breakdown of available/missing evidence, field weights, similarity percentages and weighted score. The source-versus-experiment screen explicitly states that the upstream device/catalog detectors have no equivalent configurable global 0–100 scoring threshold.
+
+Candidate retrieval now additionally considers corroborating duration and equal file size. This still does not enumerate all possible pairs and must not be described as exhaustive. Exact upstream parameter values remain implemented in the upstream source; the explanatory screen is a qualitative map, not a machine-generated dump of every threshold. A complete field-by-field source rule inspector and robust candidate recall benchmark remain acceptance gaps.
