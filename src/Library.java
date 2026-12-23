@@ -140,6 +140,7 @@ final class Library {
   volatile String runningConfig;
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
+  final Set<String> ignoredKeys = new HashSet<>();
 
   void event(String type, String detail) {
     sql("INSERT INTO events VALUES(?,?,?)", run, type, detail);
@@ -173,7 +174,7 @@ final class Library {
     for (String x : protectedRoots)
       if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
         role = 1;
-    if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
+    if (ignoredKeys.contains(k)) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     sql(
@@ -881,6 +882,13 @@ final class Library {
             JSONArray roots = o.getJSONArray("roots");
             exclusions.clear();
             protectedRoots.clear();
+            ignoredKeys.clear();
+            try (Cursor ignored = query("SELECT k FROM ignored")) {
+              while (ignored.moveToNext()) {
+                check();
+                ignoredKeys.add(ignored.getString(0));
+              }
+            }
             seen = 0;
             sql("INSERT INTO runs VALUES(?,?,?,?,0,0,0)", id, "פעילה", config, VERSION);
             if (mode == 5) sql("INSERT INTO refreshes VALUES(?)", run);
