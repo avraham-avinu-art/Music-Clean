@@ -64,6 +64,45 @@ def verify(seed, count):
     assert db.execute(CENSUS, (1,)).fetchone()[0] == candidates
     db.close()
 
+def verify_duplicate_group_parity():
+    # Verify that a candidate-first scan yields exactly the same final
+    # content-hash groups as the legacy order, including cross-size audio
+    # matches and isolated files. Hashes stand in for the original analyzer's
+    # deterministic results; this is not an acoustic-fingerprint test.
+    for seed in range(40):
+        randomizer = random.Random(seed + 9000)
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE files(id INTEGER PRIMARY KEY,r INTEGER,scope TEXT,"
+                   "bytes INTEGER,volume TEXT,uri TEXT,full TEXT,audio TEXT,role INTEGER)")
+        entries = []
+        for i in range(150):
+            scope = randomizer.choice(["*", "primary", "sd"])
+            size = randomizer.choice([0, 128, 256, 512, 1024])
+            full = "full:" + str(randomizer.randrange(40))
+            audio = "audio:" + str(randomizer.randrange(25))
+            role = randomizer.randrange(2)
+            entries.append((i + 1, 1, scope, size, "primary",
+                            "content://media/" + str(i), full, audio, role))
+        db.executemany("INSERT INTO files VALUES(?,?,?,?,?,?,?,?,?)", entries)
+        legacy = [row[0] for row in db.execute(
+            "SELECT id FROM files WHERE r=1 ORDER BY id")]
+        staged = [row[0] for row in db.execute(ORDER, (1, 1))]
+        lookup = {row[0]: row for row in entries}
+
+        def groups(ids, column):
+            result = {}
+            for file_id in ids:
+                row = lookup[file_id]
+                result.setdefault((row[2], row[column]), set()).add(file_id)
+            return {key: frozenset(value) for key, value in result.items()
+                    if len(value) > 1}
+        for column in (6, 7):
+            assert groups(legacy, column) == groups(staged, column), (
+                seed, column, "duplicate group mismatch")
+        db.close()
+
+verify_duplicate_group_parity()
+
 def verify_discovery_upsert():
     # Compare the old INSERT OR IGNORE + protected-role UPDATE semantics
     # with the new one-statement UPSERT for overlapping scan roots.
