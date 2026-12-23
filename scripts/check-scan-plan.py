@@ -35,6 +35,27 @@ def verify(seed, count):
     ordered = [x[0] for x in db.execute(ORDER, (1, 1))]
     assert len(ordered) == len(set(ordered)) == len(original)
     assert set(ordered) == set(original), (seed, count, "missing or extra files")
+    # The staged order must preserve the exact-file candidate graph, not
+    # merely the set of discovered files. Compare group membership against
+    # the original input order for every scope and known size.
+    def exact_groups(ids):
+        lookup = {entry[0]: entry for entry in entries}
+        groups = {}
+        for file_id in ids:
+            _, run, scope, size, _, _ = lookup[file_id]
+            if run == 1 and size > 0:
+                groups.setdefault((scope, size), set()).add(file_id)
+        return {key: frozenset(members) for key, members in groups.items()
+                if len(members) > 1}
+
+    assert exact_groups(ordered) == exact_groups(original)
+    # Candidate groups must be prioritized, while preserving the original
+    # order within each priority class.
+    group_members = set().union(*exact_groups(original).values()) if exact_groups(original) else set()
+    assert ordered == (
+        [i for i in original if i in group_members]
+        + [i for i in original if i not in group_members]
+    ), (seed, count, "candidate priority mismatch")
     candidates = sum(
         1 for _, run, scope, size, _, _ in entries
         if run == 1 and size > 0 and sum(
