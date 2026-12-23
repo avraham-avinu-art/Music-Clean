@@ -362,30 +362,15 @@ public class Smoke extends Instrumentation {
       }
       require(l.count("files WHERE " + where + " AND full<>''") == 5, "hashing " + errors);
       require(l.count("files WHERE " + where + " AND issue<>''") >= 1, "malformed input");
-      for (String e : new String[] {"מכשיר", "קטלוג", "קובץ", "שמע"}) {
-        long n =
-            l.count(
-                "groupset WHERE engine='"
-                    + e
-                    + "' AND f IN (SELECT id FROM files WHERE "
-                    + where
-                    + ")");
-        require(
-            n >= 2,
-            "missing "
-                + e
-                + " "
-                + errors
-                + " "
-                + l.one("SELECT group_concat(detail) FROM events WHERE r=" + id));
-        if (e.equals("שמע")) require(n == 3, "payload count=" + n);
-        if (e.equals("קובץ")) require(n == 2, "full hash count=" + n);
+      // Source parity mode must not inject independent content audit groups.
+      for (String e : new String[] {"מכשיר", "קטלוג"}) {
+        long n = l.count("groupset WHERE r=" + id + " AND engine='" + e + "'");
+        require(n >= 2, "missing original source engine " + e);
         report.putLong(e, n);
       }
       require(
-          l.count("groupset WHERE r=" + id + " AND engine='קובץ' AND reason LIKE '%כל הבתים%'")
-              == 2,
-          "byte verification");
+          l.count("groupset WHERE r=" + id + " AND engine IN ('קובץ','שמע')") == 0,
+          "content audit leaked into source engines");
       require(Library.sameBytes(l.resolver, generated.get(0), generated.get(1)), "same bytes");
       require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(2)), "tag change");
       require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(3)), "same size only");
@@ -403,7 +388,9 @@ public class Smoke extends Instrumentation {
                       + " AND (a.r<>e.r OR b.r<>e.r OR a.id IS NULL OR b.id IS NULL OR e.a>=e.b)")
               == 0,
           "foreign candidates");
-      require(links >= 3, "missing extended matches");
+      // Independent descriptor expansion is intentionally disabled in source
+      // parity mode. Its evidence must not alter original engine results.
+      require(links == 0, "experimental evidence leaked into source scan");
       report.putLong("extendedLinks", links);
       checkpoint("descriptors");
       int direct = l.direct.get();
@@ -608,8 +595,8 @@ public class Smoke extends Instrumentation {
             a.term = "";
             a.file(ids.get(0));
             a.groupPage(
-                "קובץ",
-                l.one("SELECT g FROM groupset WHERE f=" + ids.get(0) + " AND engine='קובץ'"));
+                "קטלוג",
+                l.one("SELECT g FROM groupset WHERE r=" + id + " AND engine='קטלוג' LIMIT 1"));
             List<Long> pair = ids.subList(0, 2);
             a.compare(pair);
             a.play(pair);
