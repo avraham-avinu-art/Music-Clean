@@ -86,22 +86,9 @@ final class Browser extends BaseAdapter {
       st.reset();
     }
     a.selectScope(library ? -1 : run);
-    if (groups) {
-      a.totals();
-      a.button(
-          "מיקומי הסריקה · " + a.date(run),
-          () ->
-              a.go(
-                  () -> {
-                    a.screen("מיקומי הסריקה");
-                    a.note(Scope.places(a.run("config")));
-                  }));
-      a.button(
-          "התאמות נוספות לבדיקה",
-          () -> {
-            a.offset = 0;
-            a.go(a::related);
-          });
+    if (groups && !a.picks.isEmpty()) {
+      a.button("ניהול הקבצים שסומנו · " + a.picks.size(),
+          () -> a.go(a::management));
     }
     if (library) {
       LinearLayout actions = a.row();
