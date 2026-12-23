@@ -2032,6 +2032,8 @@ public final class Clean extends Activity {
       input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
       weightInputs.add(input);
     }
+    EditText similarity = field("סף דמיון לשמות ולכותרות (0–100)", "100");
+    similarity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     EditText threshold = field("ציון מינימלי לקבלת התאמה (0–100)", "65");
     threshold.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     List<CheckBox> flags = new ArrayList<>();
@@ -2065,6 +2067,9 @@ public final class Clean extends Activity {
             int score = Integer.parseInt(threshold.getText().toString().trim());
             if (score < 0 || score > 100) throw new NumberFormatException();
             weightConfig.put("threshold", score);
+            int similarityValue = Integer.parseInt(similarity.getText().toString().trim());
+            if (similarityValue < 0 || similarityValue > 100) throw new NumberFormatException();
+            weightConfig.put("similarity", similarityValue);
           } catch (Exception invalid) {
             toast("כל המשקלים וציון הסף חייבים להיות בין 0 ל־100");
             return;
@@ -2103,6 +2108,7 @@ public final class Clean extends Activity {
               for (int k = 0; k < weightInputs.size(); k++)
                 weightInputs.get(k).setText("" + config.getInt(Trials.WEIGHT_KEYS[k]));
               threshold.setText("" + config.getInt("threshold"));
+              similarity.setText("" + config.getInt("similarity"));
               toast("הגדרות הניסוי נטענו. ניתן לשנות ולשמור.");
             } catch (Exception invalid) {
               toast("לא ניתן לטעון את הגדרות הניסוי");
@@ -2145,6 +2151,7 @@ public final class Clean extends Activity {
                       });
                 });
           });
+    note("הציון הניסיוני אינו ציון של מנגנון המקור. 100 בדמיון שמות דורש זהות אחרי הנרמול שנבחר; ערך נמוך יותר מאפשר שינויי כתיב. זיהוי המועמדים עדיין מוגבל, ולכן ציון גבוה אינו הוכחה שכל ההתאמות האפשריות נמצאו.");
     h("השוואות שמורות");
     try (Cursor c =
         l.query("SELECT id,config,added,lost FROM trials WHERE r=" + r + " ORDER BY id DESC")) {
