@@ -2020,7 +2020,9 @@ public final class Clean extends Activity {
             + " כאשר הכותרת חסרה. כל אפשרות משפיעה רק על הניסוי ולא על Music-Updater.");
     EditText name = field("שם הניסוי", ""), delta = field("הפרש משך מרבי באלפיות שנייה", "2000");
     delta.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    note("משך: הפרש מרבי באלפיות שנייה (5,000 = חמש שניות). נפח: אפשר להפעיל מגבלת הפרש של 10%. ניתן לשנות את כללי השמות, הכינויים, הגרסה והאלבום בנפרד.");
+    EditText sizePercent = field("הפרש נפח מרבי באחוזים", "10");
+    sizePercent.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    note("משך: הפרש מרבי באלפיות שנייה (5,000 = חמש שניות). נפח: סמנו את אפשרות הגבלת הנפח ובחרו אחוז מ־0 עד 100. חוסר נתון אינו סתירה. ניתן לכוון שמות, כינויים, גרסה ואלבום בנפרד.");
     List<CheckBox> flags = new ArrayList<>();
     for (String s : Trials.options) flags.add(option(s, flags.isEmpty()));
     primary(
@@ -2031,6 +2033,17 @@ public final class Clean extends Activity {
             toast("הזינו שם והפרש משך תקין");
             return;
           }
+          int percent;
+          try {
+            percent = Integer.parseInt(sizePercent.getText().toString().trim());
+          } catch (NumberFormatException invalid) {
+            toast("הזינו אחוז נפח תקין");
+            return;
+          }
+          if (percent < 0 || percent > 100) {
+            toast("אחוז הנפח חייב להיות בין 0 ל־100");
+            return;
+          }
           int mask = 0;
           for (int i = 0; i < flags.size(); i++) if (flags.get(i).isChecked()) mask |= 1 << i;
           l.sql(
@@ -2038,6 +2051,8 @@ public final class Clean extends Activity {
               n,
               Long.parseLong(delta.getText().toString()),
               mask);
+          l.sql("INSERT OR REPLACE INTO experiment_limits(name,size_percent) VALUES(?,?)",
+              n, percent);
           refresh();
         });
     List<String> names = new ArrayList<>();
