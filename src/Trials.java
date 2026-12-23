@@ -278,11 +278,11 @@ final class Trials {
       StringBuilder out = new StringBuilder();
       out.append("ציון ניסיוני: ").append(detail.getInt("score"))
           .append(" / 100 · סף: ").append(weights.getInt("threshold"))
-          .append("\\nמשקל תואם: ").append(detail.getInt("matchedWeight"))
+          .append("\nמשקל תואם: ").append(detail.getInt("matchedWeight"))
           .append(" מתוך ").append(detail.getInt("availableWeight"));
       for (int i = 0; i < WEIGHT_KEYS.length; i++) {
         JSONObject field = detail.getJSONObject(WEIGHT_KEYS[i]);
-        out.append("\\n").append(labels[i]).append(": ")
+        out.append("\n").append(labels[i]).append(": ")
             .append(!field.getBoolean("known") ? "חסר מידע"
                 : field.getBoolean("match") ? "תואם" : "אינו תואם")
             .append(" · משקל ").append(field.getInt("weight"));
