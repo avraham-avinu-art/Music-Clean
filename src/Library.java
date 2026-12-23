@@ -347,7 +347,6 @@ final class Library {
   }
 
   void inspect(Cursor c) throws Exception {
-    if (reuse(c)) return;
     Uri u = Uri.parse(s(c, "uri"));
     try (AssetFileDescriptor afd = resolver.openAssetFileDescriptor(u, "r")) {
       if (afd != null
@@ -821,12 +820,21 @@ final class Library {
         results.submit(
             () -> {
               check();
-              // Acquire without blocking cancellation indefinitely.
-              while (!gate.tryAcquire(200, TimeUnit.MILLISECONDS)) check();
               try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
                 if (!c.moveToFirst()) throw new IOException("אין רשומה");
                 try {
-                  inspect(c);
+                  // Reuse verified previous results before waiting for a
+                  // storage reader. A cache hit performs no content I/O.
+                  if (!reuse(c)) {
+                    while (!gate.tryAcquire(200, TimeUnit.MILLISECONDS)) check();
+                    try {
+                      inspect(c);
+                    } finally {
+                      gate.release();
+                    }
+                    readsByStorage.computeIfAbsent(storageKey, key -> new AtomicInteger())
+                        .incrementAndGet();
+                  }
                 } catch (InterruptedException e) {
                   throw e;
                 } catch (Exception e) {
@@ -837,11 +845,6 @@ final class Library {
                       id);
                 }
               }
-              finally {
-                gate.release();
-              }
-              readsByStorage.computeIfAbsent(storageKey, key -> new AtomicInteger())
-                  .incrementAndGet();
               progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
               return null;
             });
