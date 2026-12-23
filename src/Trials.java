@@ -145,7 +145,7 @@ final class Trials {
         if ((flags & 64) != 0 && (title == null || title.trim().isEmpty()))
           title = RecordingText.filename(c.getString(4));
         String t = text(title == null ? "" : title, flags);
-        if (!t.isEmpty())
+        if (weighted || !t.isEmpty())
           l.sql(
               "INSERT INTO trial_keys VALUES(?,?,?,?)",
               c.getLong(0),
