@@ -54,6 +54,7 @@ final class Library {
             + " INTEGER,full TEXT,audio TEXT,md5 TEXT,tags TEXT,search TEXT,issue TEXT,removed"
             + " INTEGER DEFAULT 0,scope TEXT,UNIQUE(r,k))");
     sql("CREATE INDEX IF NOT EXISTS scope_order ON files(r,scope,role DESC,id)");
+    sql("CREATE INDEX IF NOT EXISTS scan_size_candidates ON files(r,scope,bytes)");
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
@@ -754,6 +755,32 @@ final class Library {
     sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
   }
 
+  /**
+   * Cheap candidate census, not an exclusion rule. Different byte lengths can
+   * still contain identical audio or represent the same recording. Unknown
+   * lengths are also always retained for later inspection.
+   */
+  void candidateCensus() throws Exception {
+    check();
+    long potential = 0;
+    long unknown = 0;
+    try (Cursor c = query(
+        "SELECT bytes, count(*) FROM files WHERE r=? GROUP BY scope,bytes",
+        "" + run)) {
+      while (c.moveToNext()) {
+        check();
+        long size = c.getLong(0);
+        long count = c.getLong(1);
+        if (size <= 0) unknown += count;
+        else if (count > 1) potential += count;
+      }
+    }
+    event("מועמדים לפי גודל",
+        "מועמדים אפשריים לזהות קובץ: " + potential
+            + " · גודל לא ידוע: " + unknown
+            + " · יתר הקבצים עדיין נבדקים לזיהוי שמע והקלטה");
+  }
+
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
@@ -891,6 +918,7 @@ final class Library {
             }
             long discovery = SystemClock.elapsedRealtime();
             recordTime("גילוי", begin, seen);
+            candidateCensus();
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
             event(
