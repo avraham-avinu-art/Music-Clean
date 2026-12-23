@@ -370,7 +370,7 @@ final class Browser extends BaseAdapter {
                                       ? " · כפילויות"
                                       : " · " + a.location(st.value)));
                   notifyDataSetChanged();
-                  if (restore && st.top > 0) list.setSelectionFromTop(Math.min(st.top, n), st.y);
+                  if (restore && n > 0) list.setSelectionFromTop(Math.min(st.top, n - 1), st.y);
                 });
           } catch (Exception e) {
             a.ui.post(() -> counter.setText("החיפוש נכשל. נסו לאפס את המסננים."));
