@@ -14,7 +14,9 @@ final class Trials {
     "זיהוי כינויים לפי מילון האמנים",
     "דרישת גרסה תואמת",
     "הפרש נפח עד 10%",
-    "קבלת התאמה חכמה של שמות האמנים"
+    "קבלת התאמה חכמה של שמות האמנים",
+    "שימוש בשם הקובץ כאשר הכותרת חסרה",
+    "דרישת שם אלבום תואם כששני הצדדים מציינים אלבום"
   };
 
   static void schema(Library l) {
@@ -65,12 +67,15 @@ final class Trials {
     l.sql("DELETE FROM trial_keys");
     try (Cursor c =
         l.query(
-            "SELECT id,title,scope,duration FROM files WHERE r="
+            "SELECT id,title,scope,duration,name FROM files WHERE r="
                 + r
-                + " AND duration>0 AND title<>'' AND artist<>'' AND full<>''")) {
+                + " AND duration>0 AND artist<>'' AND full<>''")) {
       while (c.moveToNext()) {
         check();
-        String t = text(c.getString(1), flags);
+        String title = c.getString(1);
+        if ((flags & 64) != 0 && (title == null || title.trim().isEmpty()))
+          title = c.getString(4);
+        String t = text(title == null ? "" : title, flags);
         if (!t.isEmpty())
           l.sql(
               "INSERT INTO trial_keys VALUES(?,?,?,?)",
@@ -81,7 +86,7 @@ final class Trials {
       }
     }
     String q =
-        "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes FROM trial_keys x JOIN"
+        "SELECT a.id,b.id,a.title,b.title,a.artist,b.artist,a.bytes,b.bytes,a.album,b.album FROM trial_keys x JOIN"
             + " trial_keys y ON x.scope=y.scope AND x.title=y.title AND x.f<y.f AND y.d BETWEEN"
             + " x.d-? AND x.d+? JOIN files a ON a.id=x.f JOIN files b ON b.id=y.f"
             + (cross ? " WHERE a.role<>b.role" : "");
@@ -89,6 +94,13 @@ final class Trials {
       while (c.moveToNext()) {
         check();
         String a = c.getString(4), b = c.getString(5);
+        if ((flags & 128) != 0) {
+          String albumA = c.getString(8), albumB = c.getString(9);
+          if (albumA != null && albumB != null && !albumA.trim().isEmpty()
+              && !albumB.trim().isEmpty()
+              && !MusicIdentity.normalize(albumA).equals(MusicIdentity.normalize(albumB)))
+            continue;
+        }
         if ((flags & 16) != 0
             && Math.abs(c.getLong(6) - c.getLong(7)) > Math.max(c.getLong(6), c.getLong(7)) / 10)
           continue;
