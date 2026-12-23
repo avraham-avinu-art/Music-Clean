@@ -625,7 +625,7 @@ public final class Clean extends Activity {
     add(hero);
     primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
     // Always expose the diagnostic workbench, including on first launch.
-    button("מעבדת ניסויים וכיול זיהוי כפילויות", () -> go(this::lab));
+
     String condition = " FROM collection JOIN files ON id=f WHERE removed=0";
     Browser.io.execute(
         () -> {
@@ -698,7 +698,7 @@ public final class Clean extends Activity {
   }
 
   void lab() {
-    screen("כלי בדיקה מתקדמים");
+    screen("בדיקות והשוואת מנגנונים");
     Cases.menu(this);
     button(
         "סריקה חדשה ובחירת מנגנון",
@@ -707,7 +707,7 @@ public final class Clean extends Activity {
           if (!busy) go(wizard::options);
         });
     technical("גרסת המנוע והמילון", VERSION);
-    button("הגדרת משקלים, דמיון וספי התאמה", () -> go(this::experiments));
+
     if (r == 0) {
       note("אפשר להגדיר ולשמור ניסויים כבר עכשיו. כדי להריץ השוואה מול מנגנוני המקור, יש לבצע סריקה תחילה.");
       return;
@@ -2025,7 +2025,7 @@ public final class Clean extends Activity {
   }
 
   void experiments() {
-    screen("בדיקת כללים חדשים");
+    screen("הגדרת סריקה מותאמת אישית");
     note(
         "מעבדת ניסויים נפרדת: תוצאות מנגנוני המקור אינן משתנות. כל ניסוי משווה זוגות"
             + " באותו תחום סריקה, עם אמן ומשך ידועים. ניתן לבחור שימוש בשם הקובץ"
@@ -2137,7 +2137,7 @@ public final class Clean extends Activity {
               toast("לא ניתן לטעון את הגדרות הניסוי");
             }
           }));
-    if (!names.isEmpty()) h("בחירת ניסוי להפעלה");
+    if (!names.isEmpty()) h("השוואה אבחונית לסריקות קודמות (לא להפעלת סריקה)");
     for (String n : names)
       button(
           n,
@@ -2175,7 +2175,7 @@ public final class Clean extends Activity {
                 });
           });
     note("הציון הניסיוני אינו ציון של מנגנון המקור. 100 בדמיון שמות דורש זהות אחרי הנרמול שנבחר; ערך נמוך יותר מאפשר שינויי כתיב. זיהוי המועמדים עדיין מוגבל, ולכן ציון גבוה אינו הוכחה שכל ההתאמות האפשריות נמצאו.");
-    h("השוואות שמורות");
+    h("השוואות קודמות לצורכי אבחון");
     try (Cursor c =
         l.query("SELECT id,config,added,lost FROM trials WHERE r=" + r + " ORDER BY id DESC")) {
       while (c.moveToNext()) {
