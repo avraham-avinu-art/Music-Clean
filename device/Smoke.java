@@ -705,6 +705,15 @@ public class Smoke extends Instrumentation {
               && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio content opt-out");
       report.putString("audioContent", "opt-out preserves full-file groups");
+      // A full-file digest is still calculated even when audio matching is
+      // disabled, and the optional audio group must not leak into results.
+      require(
+          l.count("files WHERE r=" + withoutAudio + " AND length(full)=64") > 0,
+          "audio opt-out skipped full-file hashing");
+      require(
+          l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
+          "audio opt-out emitted audio group");
+
       checkpoint("audio preference persistence");
       l.prefs.edit().putBoolean("scan_audio_content", false).commit();
       ScanWizard restoredOff = new ScanWizard(a, new Scope(), false);
