@@ -715,6 +715,19 @@ public class Smoke extends Instrumentation {
       l.prefs.edit().remove("scan_audio_content").commit();
       ScanWizard defaultOn = new ScanWizard(a, new Scope(), false);
       require(defaultOn.scope.audioContent, "audio preference default changed");
+      // Verify the serialized scan configuration actually carries the
+      // user's choice; restoring the wizard alone does not prove this.
+      Scope audioDisabled = new Scope();
+      audioDisabled.add(root("B"));
+      audioDisabled.audioContent = false;
+      require(
+          !new org.json.JSONObject(audioDisabled.snapshot()).getBoolean("audioContent"),
+          "audio preference lost in scan snapshot");
+      Scope audioEnabled = new Scope();
+      audioEnabled.add(root("B"));
+      require(
+          new org.json.JSONObject(audioEnabled.snapshot()).getBoolean("audioContent"),
+          "audio preference default missing from scan snapshot");
       checkpoint("media to folder");
       Scope folder = new Scope();
       folder.mode = 4;
