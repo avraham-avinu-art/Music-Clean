@@ -860,6 +860,8 @@ final class Library {
     ConcurrentHashMap<String, AtomicInteger> readsByStorage = new ConcurrentHashMap<>();
     AtomicInteger reused = new AtomicInteger();
     java.util.concurrent.atomic.AtomicLong avoidedBytes = new java.util.concurrent.atomic.AtomicLong();
+    java.util.concurrent.atomic.AtomicLong cacheLookupNanos =
+        new java.util.concurrent.atomic.AtomicLong();
     int pending = 0;
     // Process obvious exact-byte-size candidate groups first, so their
     // results can become available earlier. This is ordering only: every
@@ -892,7 +894,10 @@ final class Library {
                 try {
                   // Reuse verified previous results before waiting for a
                   // storage reader. A cache hit performs no content I/O.
-                  if (reuse(c)) {
+                  long cacheStart = System.nanoTime();
+                  boolean cacheHit = reuse(c);
+                  cacheLookupNanos.addAndGet(System.nanoTime() - cacheStart);
+                  if (cacheHit) {
                     reused.incrementAndGet();
                     long knownSize = num(c, "bytes");
                     if (knownSize > 0) avoidedBytes.addAndGet(knownSize);
@@ -929,7 +934,9 @@ final class Library {
       // read unless the unchanged-file revision check actually succeeded.
       event("חיסכון בקריאה",
           "קבצים מהמטמון: " + reused.get()
-              + " · בתים שלא נקראו מחדש: " + avoidedBytes.get());
+              + " · בתים שלא נקראו מחדש: " + avoidedBytes.get()
+              + " · זמן חיפוש מטמון מצטבר במילישניות: "
+              + TimeUnit.NANOSECONDS.toMillis(cacheLookupNanos.get()));
       // Per-backend counts help compare future concurrency policies without
       // exposing individual filenames or requiring another pass over files.
       for (Map.Entry<String, AtomicInteger> entry : readsByStorage.entrySet())
