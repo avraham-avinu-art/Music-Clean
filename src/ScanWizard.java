@@ -228,7 +228,25 @@ final class ScanWizard {
   }
 
   void options() {
-    a.screen("אפשרויות סריקה");
+    a.screen("בחירת סוג סריקה");
+    a.note("בחרו מנגנון מקורי של Music-Updater או סריקה מותאמת אישית עם משקלים וספים שבחרתם.");
+    a.button("סריקה מותאמת אישית", () -> {
+      List<String> names = new ArrayList<>();
+      try (Cursor c = l.query("SELECT name FROM experiments ORDER BY name")) {
+        while (c.moveToNext()) names.add(c.getString(0));
+      }
+      if (names.isEmpty()) {
+        a.toast("תחילה הגדירו כללי סריקה מותאמים");
+        a.go(a::experiments);
+        return;
+      }
+      a.choose("בחרו כללי סריקה", names.toArray(new String[0]), i -> {
+        scope.mode = 6;
+        scope.customRule = names.get(i);
+        a.onBackPressed();
+      });
+    });
+    a.button("יצירת כללי סריקה מותאמים", () -> a.go(a::experiments));
     a.button(
         "סריקה חכמה",
         () -> {
