@@ -848,6 +848,29 @@ final class Library {
             + " · יתר הקבצים עדיין נבדקים לזיהוי שמע והקלטה");
   }
 
+  /**
+   * Only the full-file-only configuration can discard known-size singletons.
+   * Unknown-size files remain candidates, as do all peers in their scope.
+   * Never use this optimization when audio content matching is enabled.
+   */
+  Set<Long> fullOnlyCandidates() throws Exception {
+    Set<Long> ids = new HashSet<>();
+    String sql =
+        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
+            + "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
+            + "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
+            + "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
+            + "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
+            + "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)";
+    try (Cursor rows = query(sql, "" + run, "" + run, "" + run)) {
+      while (rows.moveToNext()) {
+        check();
+        ids.add(rows.getLong(0));
+      }
+    }
+    return ids;
+  }
+
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
@@ -863,6 +886,10 @@ final class Library {
     java.util.concurrent.atomic.AtomicLong cacheLookupNanos =
         new java.util.concurrent.atomic.AtomicLong();
     int pending = 0;
+    // Mode 4 with audio content disabled performs full-file matching only.
+    // In every other configuration the complete discovery set is analyzed.
+    Set<Long> eligible = mode == 4 && !audioContent ? fullOnlyCandidates() : null;
+    AtomicInteger skipped = new AtomicInteger();
     // Process obvious exact-byte-size candidate groups first, so their
     // results can become available earlier. This is ordering only: every
     // remaining file is still read for audio and recording comparisons.
@@ -877,6 +904,11 @@ final class Library {
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
+        if (eligible != null && !eligible.contains(id)) {
+          skipped.incrementAndGet();
+          progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
+          continue;
+        }
         String volume = rows.getString(1);
         // SAF providers may expose multiple logical volumes through one
         // serial backend. Gate by provider authority for those URIs.
@@ -932,6 +964,8 @@ final class Library {
       while (pending-- > 0) results.take().get();
       // Count only validated cache hits: no estimate is treated as a saved
       // read unless the unchanged-file revision check actually succeeded.
+      event("סינון קבצים ללא מועמד",
+          "קבצים שלא נקראו במצב קובץ בלבד: " + skipped.get());
       event("חיסכון בקריאה",
           "קבצים מהמטמון: " + reused.get()
               + " · בתים שלא נקראו מחדש: " + avoidedBytes.get()
