@@ -203,12 +203,17 @@ final class Trials {
             + (weighted
                 ? " WHERE ((x.title<>'' AND x.title=y.title)"
                     + " OR (a.artist<>'' AND a.artist=b.artist)"
-                    + " OR (a.name<>'' AND a.name=b.name))"
+                    + " OR (a.name<>'' AND a.name=b.name)"
+                    + " OR (a.duration>0 AND b.duration>0"
+                    + " AND abs(a.duration-b.duration)<=? AND a.bytes>0 AND b.bytes>0"
+                    + " AND a.bytes=b.bytes))"
                     + (cross ? " AND a.role<>b.role" : "")
                 : " WHERE x.title=y.title AND y.d BETWEEN x.d-? AND x.d+?"
                     + (cross ? " AND a.role<>b.role" : ""));
 
-    try (Cursor c = weighted ? l.query(q) : l.query(q, "" + delta, "" + delta)) {
+    try (Cursor c = weighted
+        ? l.query(q, "" + delta)
+        : l.query(q, "" + delta, "" + delta)) {
       while (c.moveToNext()) {
         check();
         String a = c.getString(4), b = c.getString(5);
