@@ -756,6 +756,15 @@ public class Smoke extends Instrumentation {
       int withoutArtist = Trials.weightedScore(weights, evidenceLeft, evidenceRight, 1,
           180000, 180500, 4000000, 4010000, 0, 0, 5000, 10);
       require(withoutArtist >= 0 && withoutArtist <= 100, "weighted score out of range");
+      checkpoint("custom scan configuration");
+      Scope customScope = new Scope();
+      customScope.add("media:external_primary");
+      customScope.mode = 6;
+      customScope.customRule = "custom-qa";
+      org.json.JSONObject customSnapshot = new org.json.JSONObject(customScope.snapshot());
+      require(customSnapshot.getInt("mode") == 6
+              && "custom-qa".equals(customSnapshot.getString("customRule")),
+          "custom scan selection lost");
       checkpoint("experiment evidence controls");
       l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
           "qa-evidence", 5000, 64 | 128 | 16);
