@@ -723,6 +723,22 @@ public class Smoke extends Instrumentation {
           l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio opt-out emitted audio group");
 
+      checkpoint("weighted evidence scoring");
+      org.json.JSONObject weights = new org.json.JSONObject()
+          .put("artist", 30).put("title", 30).put("filename", 10)
+          .put("album", 10).put("duration", 10).put("date", 5)
+          .put("size", 5).put("threshold", 65);
+      String[] evidenceLeft = {"אמן אחד", "כותרת", "track.mp3", "אלבום"};
+      String[] evidenceRight = {"אמן אחד", "כותרת", "other.mp3", "אלבום"};
+      int strong = Trials.weightedScore(weights, evidenceLeft, evidenceRight, 1,
+          180000, 180500, 4000000, 4010000, 0, 0, 5000, 10);
+      require(strong >= 65, "strong weighted evidence rejected");
+      weights.put("threshold", 95);
+      require(strong < weights.getInt("threshold"), "weighted threshold ignored");
+      weights.put("artist", 0);
+      int withoutArtist = Trials.weightedScore(weights, evidenceLeft, evidenceRight, 1,
+          180000, 180500, 4000000, 4010000, 0, 0, 5000, 10);
+      require(withoutArtist >= 0 && withoutArtist <= 100, "weighted score out of range");
       checkpoint("experiment evidence controls");
       l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
           "qa-evidence", 5000, 64 | 128 | 16);
