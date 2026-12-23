@@ -212,6 +212,24 @@ public final class Clean extends Activity {
     return e;
   }
 
+  EditText labeledNumber(String title, String value) {
+    LinearLayout line = row();
+    TextView caption = text(title, 14, INK, medium);
+    equal(line, caption);
+    EditText input = new EditText(this);
+    input.setSingleLine(true);
+    input.setText(value);
+    input.setTextColor(INK);
+    input.setTextSize(16);
+    input.setBackground(bg(0xff101e31));
+    input.setPadding(dp(10), dp(5), dp(10), dp(5));
+    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    input.setContentDescription(title);
+    line.addView(input, dp(90), dp(42));
+    add(line);
+    return input;
+  }
+
   Typeface regular, medium, bold;
 
   Typeface face(int w) {
@@ -2040,9 +2058,9 @@ public final class Clean extends Activity {
       note("התאמות במנגנוני המקור אינן מוכרעות באמצעות ציון ניסיוני. כדי לראות שינוי, משווים את קבוצות הזוגות שנוספו והוסרו, ואת ההחלטות הידניות.");
       button("חזרה למעבדת הניסויים", () -> go(this::experiments));
     });
-    EditText name = field("שם הניסוי", ""), delta = field("הפרש משך מרבי באלפיות שנייה", "2000");
+    EditText name = field("שם הניסוי", ""), delta = labeledNumber("הפרש משך מרבי (אלפיות שנייה)", "2000");
     delta.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    EditText sizePercent = field("הפרש נפח מרבי באחוזים", "10");
+    EditText sizePercent = labeledNumber("הפרש נפח מרבי (%)", "10");
     sizePercent.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     note("משך: הפרש מרבי באלפיות שנייה (5,000 = חמש שניות). נפח: סמנו את אפשרות הגבלת הנפח ובחרו אחוז מ־0 עד 100. חוסר נתון אינו סתירה. ניתן לכוון שמות, כינויים, גרסה ואלבום בנפרד.");
     note("שקלול ניסיוני: לכל סוג ראיה אפשר לקבוע משקל 0–100. ציון ההתאמה הוא אחוז המשקל של הראיות התואמות מתוך הראיות הזמינות. נתון חסר אינו מוסיף ואינו מפחית. תאריך מתייחס כרגע לתאריך שינוי הקובץ; זה אינו בהכרח תאריך פרסום.");
@@ -2050,13 +2068,13 @@ public final class Clean extends Activity {
         "אלבום", "משך", "תאריך שינוי", "נפח"};
     List<EditText> weightInputs = new ArrayList<>();
     for (int i = 0; i < Trials.WEIGHT_KEYS.length; i++) {
-      EditText input = field("משקל: " + weightLabels[i], "" + Trials.DEFAULT_WEIGHTS[i]);
+      EditText input = labeledNumber("משקל: " + weightLabels[i], "" + Trials.DEFAULT_WEIGHTS[i]);
       input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
       weightInputs.add(input);
     }
-    EditText similarity = field("סף דמיון לשמות ולכותרות (0–100)", "100");
+    EditText similarity = labeledNumber("סף דמיון לשמות ולכותרות", "100");
     similarity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    EditText threshold = field("ציון מינימלי לקבלת התאמה (0–100)", "65");
+    EditText threshold = labeledNumber("ציון מינימלי לקבלת התאמה", "65");
     threshold.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     List<CheckBox> flags = new ArrayList<>();
     for (String s : Trials.options) flags.add(option(s, flags.isEmpty()));
