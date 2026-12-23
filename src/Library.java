@@ -177,10 +177,14 @@ final class Library {
     if (ignoredKeys.contains(k)) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    // A path may be discovered through multiple roots. Keep the first
+    // discovered metadata, but promote its role if a protected root also
+    // contains it. One UPSERT replaces INSERT plus a second UPDATE.
     sql(
-        "INSERT OR IGNORE INTO"
+        "INSERT INTO"
             + " files(r,k,uri,name,folder,volume,role,bytes,modified,created,format,scope)"
-            + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+            + " ON CONFLICT(r,k) DO UPDATE SET role=max(files.role,excluded.role)",
         run,
         k,
         u.toString(),
@@ -193,7 +197,6 @@ final class Library {
         creation,
         fmt,
         scope);
-    if (role == 1) sql("UPDATE files SET role=1 WHERE r=? AND k=?", run, k);
     progress = "מחפשים מוזיקה במיקומים שבחרת · נמצאו " + (++seen) + " פריטים";
   }
 
