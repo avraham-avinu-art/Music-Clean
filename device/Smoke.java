@@ -705,6 +705,13 @@ public class Smoke extends Instrumentation {
               && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio content opt-out");
       report.putString("audioContent", "opt-out preserves full-file groups");
+      // The fast path must be observable, and the opt-out must not
+      // accidentally suppress the full-file duplicate engine.
+      require(
+          l.count("events WHERE r=" + withoutAudio
+              + " AND kind='סינון קבצים ללא מועמד'") == 1,
+          "missing full-only prefilter accounting");
+
       // Compare every exact-file group member across runs, not only the
       // number of memberships. Run-local row IDs differ, so compare file keys.
       String fullMembers =
