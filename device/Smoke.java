@@ -726,7 +726,7 @@ public class Smoke extends Instrumentation {
       checkpoint("fuzzy evidence diagnostics");
       require(Trials.textSimilarity("שלום", "שלום", 1) == 100,
           "identical normalized titles must score 100");
-      require(Trials.textSimilarity("שלום", "שלומ", 1) < 100,
+      require(Trials.textSimilarity("שלום", "שלומי", 1) < 100,
           "different titles must not score exact");
       require(Trials.textSimilarity("", "שלום", 1) == -1,
           "missing title must remain unknown");
@@ -735,7 +735,7 @@ public class Smoke extends Instrumentation {
           .put("album", 0).put("duration", 0).put("date", 0)
           .put("size", 0).put("threshold", 60).put("similarity", 70);
       org.json.JSONObject breakdown = Trials.evidenceDetail(fuzzy,
-          new String[]{"", "שלום", "", ""}, new String[]{"", "שלומ", "", ""},
+          new String[]{"", "שלום", "", ""}, new String[]{"", "שלומי", "", ""},
           1, 0, 0, 0, 0, 0, 0, 0, 10);
       require(breakdown.getInt("score") == 100
               && breakdown.getJSONObject("title").getInt("similarity") >= 70,
