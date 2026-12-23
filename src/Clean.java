@@ -1341,17 +1341,20 @@ public final class Clean extends Activity {
     }
     note(ids.size() + " קבצים בקבוצה · " + (unified
         ? "בדקו אם מדובר באותה הקלטה" : "זיהוי לפי " + method(en)));
-    for (long id : ids) {
+    for (int copyIndex = 0; copyIndex < ids.size(); copyIndex++) {
+      long id = ids.get(copyIndex);
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
         LinearLayout card = row();
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
         card.setBackground(surface(PANEL));
+        card.addView(text("עותק " + (copyIndex + 1) + " מתוך " + ids.size(), 14, MINT, medium));
         card.addView(text(caption(c), 16, INK, medium));
         card.addView(text(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
             + (s(c, "artist").isEmpty() ? "" : " · " + s(c, "artist")),
             13, SOFT, regular));
+        card.addView(text("מיקום: " + location(s(c, "k")), 12, SOFT, regular));
         LinearLayout actions = row();
         TextView listen = text("▶", 22, MINT, medium);
         listen.setContentDescription("השמעת קובץ " + s(c, "name"));
