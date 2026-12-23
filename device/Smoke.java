@@ -705,6 +705,21 @@ public class Smoke extends Instrumentation {
               && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
           "audio content opt-out");
       report.putString("audioContent", "opt-out preserves full-file groups");
+      // Compare every exact-file group member across runs, not only the
+      // number of memberships. Run-local row IDs differ, so compare file keys.
+      String fullMembers =
+          "SELECT g.g, f.k FROM groupset g JOIN files f ON f.id=g.f "
+              + "WHERE g.r=? AND g.engine='קובץ'";
+      String diff =
+          "SELECT count(*) FROM ("
+              + "SELECT g,k FROM (" + fullMembers + ") WHERE 1=1"
+              + " EXCEPT SELECT g,k FROM (" + fullMembers + ") WHERE 1=1)";
+      // Parameter order: enabled run, disabled run.
+      require(
+          Long.parseLong(l.one(diff, "" + strict, "" + withoutAudio)) == 0
+              && Long.parseLong(l.one(diff, "" + withoutAudio, "" + strict)) == 0,
+          "audio opt-out changed exact-file group membership");
+
       // A full-file digest is still calculated even when audio matching is
       // disabled, and the optional audio group must not leak into results.
       require(
