@@ -431,7 +431,7 @@ final class Library {
         cache =
             one(
                 "SELECT tags FROM files JOIN runs ON runs.id=r WHERE full=? AND bytes=? AND"
-                    + " version=? AND issue='' LIMIT 1",
+                    + " version=? AND issue='' AND tags IS NOT NULL AND tags<>'' LIMIT 1",
                 h.fullSha256,
                 "" + h.size,
                 VERSION);
