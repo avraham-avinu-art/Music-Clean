@@ -318,6 +318,10 @@ final class Library {
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
   boolean strict;
+  // A positive metadata lookup can serve multiple identical-content files
+  // during one scan. Negative lookups are not cached: another worker may
+  // publish the missing metadata later in the same run.
+  final ConcurrentHashMap<String, String> metadataByDigest = new ConcurrentHashMap<>();
 
   boolean reuse(Cursor c) {
     if (strict || !s(c, "uri").startsWith("content://media/")) return false;
@@ -404,15 +408,21 @@ final class Library {
       h = AudioHasher.hashStream(in, () -> stop);
       issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
     }
-    String cache =
-        strict
-            ? ""
-            : one(
+    String digestKey = h.fullSha256 + ":" + h.size;
+    String cache = "";
+    if (!strict) {
+      cache = metadataByDigest.get(digestKey);
+      if (cache == null) {
+        cache =
+            one(
                 "SELECT tags FROM files JOIN runs ON runs.id=r WHERE full=? AND bytes=? AND"
                     + " version=? AND issue='' LIMIT 1",
                 h.fullSha256,
                 "" + h.size,
                 VERSION);
+        if (!cache.isEmpty()) metadataByDigest.putIfAbsent(digestKey, cache);
+      }
+    }
     AudioMetadata.Value t;
     long rate = 0;
     if (cache.isEmpty()) {
@@ -489,6 +499,11 @@ final class Library {
             + s(c, "folder")
             + " "
             + s(c, "volume");
+    // Share only validated metadata with other files of identical content.
+    // An issue must never become a trusted cache entry.
+    if (!strict && issue.isEmpty()) {
+      metadataByDigest.putIfAbsent(digestKey, t.toJson().put("rate", rate).toString());
+    }
     sql(
         "UPDATE files SET"
             + " title=?,artist=?,album=?,duration=?,bitrate=?,bytes=?,full=?,audio=?,md5=?,tags=?,search=?,issue=?"
@@ -904,6 +919,7 @@ final class Library {
             JSONObject o = new JSONObject(config);
             strict = o.optBoolean("strict", false);
             cached.set(0);
+            metadataByDigest.clear();
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
