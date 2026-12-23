@@ -64,6 +64,39 @@ def verify(seed, count):
     assert db.execute(CENSUS, (1,)).fetchone()[0] == candidates
     db.close()
 
+def verify_full_only_filter():
+    sql = (
+        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
+        "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
+        "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
+        "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
+        "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
+        "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)"
+    )
+    for seed in range(100):
+        rng = random.Random(seed + 12345)
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE files(id INTEGER PRIMARY KEY,r INTEGER,scope TEXT,bytes INTEGER)")
+        rows = []
+        for i in range(120):
+            rows.append((i + 1, rng.choice([1, 1, 2]),
+                         rng.choice(["a", "b", "c"]),
+                         rng.choice([-1, 0, 100, 200, 300, 1000 + i])))
+        db.executemany("INSERT INTO files VALUES(?,?,?,?)", rows)
+        selected = {x[0] for x in db.execute(sql, (1, 1, 1))}
+        current = [x for x in rows if x[1] == 1]
+        for file_id, _, scope, size in current:
+            must_keep = size <= 0 or any(
+                other_id != file_id and other_scope == scope and
+                (other_size <= 0 or other_size == size)
+                for other_id, _, other_scope, other_size in current)
+            assert (file_id in selected) == must_keep, (seed, file_id)
+        # Full-file equality requires matching known byte lengths. Unknown
+        # byte lengths are never used to exclude possible matches.
+        db.close()
+
+verify_full_only_filter()
+
 def verify_cross_size_audio_requirement():
     # Mode 4 emits both full-file and audio-payload groups. Two files can
     # have different container sizes and still share the same audio digest.
