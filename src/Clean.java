@@ -621,61 +621,33 @@ public final class Clean extends Activity {
   void dashboard() {
     selectScope(r);
     screen("Music Clean");
-    LinearLayout hero = row();
-    hero.setPadding(dp(12), dp(12), dp(8), dp(12));
-    GradientDrawable g =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {0xff154346, 0xff1f2849});
-    g.setCornerRadius(dp(24));
-    hero.setBackground(g);
-    LinearLayout copy = row();
-    copy.setOrientation(LinearLayout.VERTICAL);
-    TextView title = text("Music Clean", 20, INK, bold),
-        desc = text("ניהול מוזיקה ואיתור כפילויות", 16, 0xffc1e7e1, regular);
-    for (TextView v : new TextView[] {title, desc}) {
-      v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-      v.setGravity(Gravity.START);
-      copy.addView(v, -1, -2);
-    }
-    equal(hero, copy);
-    hero.addView(vinyl(), dp(104), dp(104));
-    hero.setOnClickListener(v -> go(this::libraryPage));
-    add(hero);
-    primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
-    // Always expose the diagnostic workbench, including on first launch.
+    note("ניהול מוזיקה ואיתור כפילויות");
+    primary(busy ? "התקדמות הסריקה" : "סריקת כפילויות חדשה", this::fresh);
 
-    String condition = " FROM collection JOIN files ON id=f WHERE removed=0";
-    Browser.io.execute(
-        () -> {
-          try (Cursor c = l.query("SELECT count(*),sum(bytes)" + condition)) {
-            c.moveToFirst();
-            String s =
-                c.getLong(0) == 0
-                    ? "מוכנים לסריקת כפילויות"
-                    : c.getLong(0) + " שירים · " + size(c.getLong(1));
-            ui.post(() -> desc.setText(s));
-          }
-        });
+    LinearLayout shortcuts = row();
+    TextView results = text("כפילויות", 17, INK, medium);
+    results.setGravity(Gravity.CENTER);
+    results.setBackground(surface(PANEL));
+    results.setMinHeight(dp(72));
+    results.setOnClickListener(v -> go(this::groupsPage));
+    equal(shortcuts, results);
+    TextView selected = text("קבצים מסומנים (" + picks.size() + ")", 16, INK, medium);
+    selected.setGravity(Gravity.CENTER);
+    selected.setBackground(surface(PANEL));
+    selected.setMinHeight(dp(72));
+    selected.setOnClickListener(v -> go(() -> management()));
+    equal(shortcuts, selected);
+    add(shortcuts);
+
     if (r != 0) {
-      h(r == lastScan() ? "הסריקה האחרונה" : "סריקה מההיסטוריה");
+      h("הסריקה האחרונה");
       note(date(r) + " · " + run("state"));
       totals();
-      if (!busy) {
-        button("סריקה חוזרת באותם מיקומים", () -> repeat(run("config")));
-        button("כל קובצי הסריקה", () -> go(this::files));
-      }
-      button("היסטוריית סריקות", () -> go(this::history));
+      button("סריקות קודמות", () -> go(this::history));
     } else {
-      h("איך מתחילים?");
-      note("בחרו היכן לחפש מוזיקה. בסוף הסריקה תוכלו להאזין לעותקים ולבחור מה לשמור.");
-      button("הוספת מיקומים לספרייה", this::editLibrary);
+      note("בחרו מיקומים וסוג סריקה. לאחר הסריקה תוכלו לבדוק את הכפילויות ולסמן קבצים לניהול.");
     }
-    h("אחסון זמין");
-    for (android.os.storage.StorageVolume v :
-        getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())
-      if (v.getState().startsWith("mounted"))
-        note(v.isPrimary() ? "אחסון פנימי" : v.getDescription(this));
-    note("הקבצים נשארים במכשיר. מחיקה דורשת אישור.");
+    button("ספריית הקבצים", () -> go(this::libraryPage));
   }
 
   void totals() {
