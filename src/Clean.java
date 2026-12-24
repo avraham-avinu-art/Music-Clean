@@ -212,6 +212,24 @@ public final class Clean extends Activity {
     return e;
   }
 
+  EditText labeledNumber(String title, String value) {
+    LinearLayout line = row();
+    TextView caption = text(title, 14, INK, medium);
+    equal(line, caption);
+    EditText input = new EditText(this);
+    input.setSingleLine(true);
+    input.setText(value);
+    input.setTextColor(INK);
+    input.setTextSize(16);
+    input.setBackground(bg(0xff101e31));
+    input.setPadding(dp(10), dp(5), dp(10), dp(5));
+    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    input.setContentDescription(title);
+    line.addView(input, dp(90), dp(42));
+    add(line);
+    return input;
+  }
+
   Typeface regular, medium, bold;
 
   Typeface face(int w) {
@@ -297,7 +315,7 @@ public final class Clean extends Activity {
     nav.setBackgroundColor(0xff121e30);
     nav.setPadding(dp(4), dp(7), dp(4), dp(7));
     root.addView(nav, -1, -2);
-    deck.attach(root);
+    if (!title.equals("השוואת שמע")) deck.attach(root);
     String[] tabs = {"בית", "ספרייה", "כפילויות", "הגדרות"};
     Action[] dest = {this::dashboard, this::libraryPage, this::groupsPage, this::settings};
     int active =
@@ -603,59 +621,33 @@ public final class Clean extends Activity {
   void dashboard() {
     selectScope(r);
     screen("Music Clean");
-    LinearLayout hero = row();
-    hero.setPadding(dp(12), dp(12), dp(8), dp(12));
-    GradientDrawable g =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {0xff154346, 0xff1f2849});
-    g.setCornerRadius(dp(24));
-    hero.setBackground(g);
-    LinearLayout copy = row();
-    copy.setOrientation(LinearLayout.VERTICAL);
-    TextView title = text("ספריית המוזיקה", 20, INK, bold),
-        desc = text("טוען…", 16, 0xffc1e7e1, regular);
-    for (TextView v : new TextView[] {title, desc}) {
-      v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-      v.setGravity(Gravity.START);
-      copy.addView(v, -1, -2);
-    }
-    equal(hero, copy);
-    hero.addView(vinyl(), dp(104), dp(104));
-    hero.setOnClickListener(v -> go(this::libraryPage));
-    add(hero);
-    primary(busy ? "מעקב אחר ההתקדמות" : "סריקת כפילויות חדשה", this::fresh);
-    String condition = " FROM collection JOIN files ON id=f WHERE removed=0";
-    Browser.io.execute(
-        () -> {
-          try (Cursor c = l.query("SELECT count(*),sum(bytes)" + condition)) {
-            c.moveToFirst();
-            String s =
-                c.getLong(0) == 0
-                    ? "הוספת מוזיקה לספרייה"
-                    : c.getLong(0) + " שירים · " + size(c.getLong(1));
-            ui.post(() -> desc.setText(s));
-          }
-        });
+    note("ניהול מוזיקה ואיתור כפילויות");
+    primary(busy ? "התקדמות הסריקה" : "סריקת כפילויות חדשה", this::fresh);
+
+    LinearLayout shortcuts = row();
+    TextView results = text("כפילויות", 17, INK, medium);
+    results.setGravity(Gravity.CENTER);
+    results.setBackground(surface(PANEL));
+    results.setMinHeight(dp(72));
+    results.setOnClickListener(v -> go(this::groupsPage));
+    equal(shortcuts, results);
+    TextView selected = text("קבצים מסומנים (" + picks.size() + ")", 16, INK, medium);
+    selected.setGravity(Gravity.CENTER);
+    selected.setBackground(surface(PANEL));
+    selected.setMinHeight(dp(72));
+    selected.setOnClickListener(v -> go(() -> management()));
+    equal(shortcuts, selected);
+    add(shortcuts);
+
     if (r != 0) {
-      h(r == lastScan() ? "הסריקה האחרונה" : "סריקה מההיסטוריה");
+      h("הסריקה האחרונה");
       note(date(r) + " · " + run("state"));
       totals();
-      if (!busy) {
-        button("סריקה חוזרת באותם מיקומים", () -> repeat(run("config")));
-        button("כל קובצי הסריקה", () -> go(this::files));
-      }
-      button("היסטוריית סריקות", () -> go(this::history));
+      button("סריקות קודמות", () -> go(this::history));
     } else {
-      h("איך מתחילים?");
-      note("בחרו היכן לחפש מוזיקה. בסוף הסריקה תוכלו להאזין לעותקים ולבחור מה לשמור.");
-      button("הוספת מיקומים לספרייה", this::editLibrary);
+      note("בחרו מיקומים וסוג סריקה. לאחר הסריקה תוכלו לבדוק את הכפילויות ולסמן קבצים לניהול.");
     }
-    h("אחסון זמין");
-    for (android.os.storage.StorageVolume v :
-        getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())
-      if (v.getState().startsWith("mounted"))
-        note(v.isPrimary() ? "אחסון פנימי" : v.getDescription(this));
-    note("הקבצים נשארים במכשיר. מחיקה דורשת אישור.");
+    button("ספריית הקבצים", () -> go(this::libraryPage));
   }
 
   void totals() {
@@ -696,38 +688,28 @@ public final class Clean extends Activity {
   }
 
   void lab() {
-    screen("כלי בדיקה מתקדמים");
-    Cases.menu(this);
-    button(
-        "סריקה חדשה ובחירת מנגנון",
-        () -> {
-          fresh();
-          if (!busy) go(wizard::options);
-        });
-    technical("גרסת המנוע והמילון", VERSION);
+    screen("בדיקות והשוואות");
+    note("כאן בודקים תוצאות סריקות קיימות. כדי לבחור סריקה מותאמת אישית, פתחו סריקה חדשה.");
+    button("סריקה חדשה ובחירת סוג הסריקה", this::fresh);
     if (r == 0) {
-      note("לאחר סריקה יופיעו כאן כלי ההשוואה והדוחות.");
+      note("לאחר ביצוע סריקה תוכלו להשוות את מנגנוני הזיהוי ולצפות בדוחות.");
       return;
     }
-    button(
-        "השוואת מנגנונים",
-        () -> {
-          offset = 0;
-          go(this::compareEngines);
-        });
-    button(
-        "תוצאות מקור לפי מנגנון",
-        () -> {
-          offset = 0;
-          go(this::rawGroups);
-        });
-    button("ניסויים והשוואת כללים", () -> go(this::experiments));
-    button("דוחות, מדדים וייצוא", () -> go(this::reports));
-    button(
-        "איפוס תצורות ניסוי",
-        () ->
-            confirm(
-                "איפוס ניסויים", "הדוחות הקודמים יישמרו.", () -> l.sql("DELETE FROM experiments")));
+    h("בדיקת התוצאות");
+    LinearLayout first = row();
+    TextView compare = text("השוואת מנגנונים", 15, INK, medium);
+    compare.setBackground(surface(PANEL));
+    compare.setPadding(dp(10), dp(12), dp(10), dp(12));
+    compare.setOnClickListener(v -> { offset = 0; go(this::compareEngines); });
+    equal(first, compare);
+    TextView source = text("תוצאות לפי מנגנון", 15, INK, medium);
+    source.setBackground(surface(PANEL));
+    source.setPadding(dp(10), dp(12), dp(10), dp(12));
+    source.setOnClickListener(v -> { offset = 0; go(this::rawGroups); });
+    equal(first, source);
+    add(first);
+    button("דוחות ומדדי סריקה", () -> go(this::reports));
+    technical("גרסת המנוע", VERSION);
   }
 
   void technical(String name, String detail) {
@@ -1319,83 +1301,97 @@ public final class Clean extends Activity {
       note("הקבוצה כבר אינה זמינה");
       return;
     }
-    if (unified) {
-      int level = Integer.parseInt(l.one("SELECT level FROM summary WHERE r=" + r + " AND g=?", g));
-      label(Browser.reason(level), 18, MINT);
-      note(
-          level == 0
-              ? "כל הקבצים הושוו במלואם ונמצאו זהים."
-              : level == 1
-                  ? "חתימות השמע זהות. פרטי הקובץ עשויים להיות שונים."
-                  : "יש דמיון בין פרטי השירים. האזינו לפני שמחליטים אם זו אותה הקלטה.");
-      why =
-          l.one(
-              "WITH members AS (SELECT f FROM bundles WHERE r="
-                  + r
-                  + " AND g=?) SELECT group_concat(DISTINCT engine||' · '||reason) FROM groupset"
-                  + " WHERE r="
-                  + r
-                  + " AND f IN members AND (engine,g) IN (SELECT engine,g FROM groupset WHERE r="
-                  + r
-                  + " AND f IN members GROUP BY engine,g HAVING count(*)>=2)",
-              g);
-      String links =
-          l.one(
-              "WITH members AS (SELECT f FROM bundles WHERE r="
-                  + r
-                  + " AND g=?) SELECT group_concat(DISTINCT kind||' · '||reason) FROM evidence"
-                  + " WHERE r="
-                  + r
-                  + " AND a IN members AND b IN members AND kind IN ('פרטים','צליל')",
-              g);
-      if (!links.isEmpty()) technical("התאמות בבדיקה המורחבת", links);
-    } else if (en.equals("קטלוג"))
-      note(
-          "הקטלוג שייך את השירים לאותה הקלטה. כדי לבדוק את ההתאמה, השוו את השמות, משך הנגינה"
-              + " והצליל.");
-    else if (en.equals("מכשיר"))
-      note(
-          why.startsWith("תוכן")
-              ? "האפליקציה מצאה התאמה לפי חתימות התוכן."
-              : why.startsWith("אקוסטי")
-                  ? "האפליקציה זיהתה דמיון בצליל."
-                  : "האפליקציה מצאה התאמה לפי פרטי השירים.");
-    else note(why.contains("כל הבתים") ? "הקבצים הושוו במלואם וכל הבתים זהים." : why);
-    if (!why.isEmpty()) technical("פרטי הזיהוי המקוריים", why);
-    note(
-        "המלצה לשמירה · "
-            + l.one("SELECT name FROM files WHERE id=" + keep)
-            + "\nלפי תקלות, משך זמין, פורמט, קצב סיביות, תגיות והעדפת אחסון. אין בכך הוכחת זהות.");
-    primary("השוואה ואימות", () -> go(() -> compare(ids)));
-    button("השמעה והשוואה", () -> go(() -> play(ids)));
-    button(
-        "סימון זיהוי שגוי",
-        () -> confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
-    selection();
-    for (long id : ids) {
+    note(ids.size() + " קבצים בקבוצה · " + (unified
+        ? "בדקו אם מדובר באותה הקלטה" : "זיהוי לפי " + method(en)));
+    for (int copyIndex = 0; copyIndex < ids.size(); copyIndex++) {
+      long id = ids.get(copyIndex);
       try (Cursor c = l.query(listQuery() + " AND id=" + id)) {
         if (!c.moveToFirst()) continue;
-        row(c, true);
-        button("השמעת העותק", () -> deck.start(ids, ids.indexOf(id), true));
-        if (num(c, "role") == 0 && num(c, "removed") == 0)
-          button(
-              "בדיקת אפשרות מחיקה",
-              () -> {
-                picks.clear();
-                picks.add(id);
-                go(this::management);
-              });
-        button(
-            "שמירת עותק זה ובחירת השאר",
-            () -> {
-              picks.clear();
-              for (long x : ids)
-                if (x != id && l.count("files WHERE id=" + x + " AND role=0 AND removed=0") == 1)
-                  picks.add(x);
-              go(this::management);
-            });
+        LinearLayout card = row();
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(surface(PANEL));
+        card.addView(text("עותק " + (copyIndex + 1) + " מתוך " + ids.size(), 14, MINT, medium));
+        card.addView(text(caption(c), 16, INK, medium));
+        card.addView(text(time(num(c, "duration")) + " · " + size(num(c, "bytes"))
+            + (s(c, "artist").isEmpty() ? "" : " · " + s(c, "artist")),
+            13, SOFT, regular));
+        String key = location(s(c, "k"));
+        int lastSlash = key.lastIndexOf('/');
+        String parent = lastSlash > 0 ? key.substring(0, lastSlash) : key;
+        int previousSlash = parent.lastIndexOf('/');
+        String folderLabel = previousSlash >= 0 ? parent.substring(previousSlash + 1) : parent;
+        TextView where = text("תיקייה: " + folderLabel, 12, SOFT, regular);
+        where.setSingleLine(true);
+        where.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        where.setContentDescription("מיקום מלא: " + key);
+        card.addView(where);
+        LinearLayout actions = row();
+        TextView listen = text("▶", 23, MINT, medium);
+        listen.setGravity(Gravity.CENTER);
+        listen.setBackground(surface(PANEL));
+        listen.setMinHeight(dp(48));
+        listen.setContentDescription("השמעת קובץ " + s(c, "name"));
+        listen.setOnClickListener(v -> deck.start(ids, ids.indexOf(id), true));
+        equal(actions, listen);
+        TextView mark = text(picks.contains(id) ? "☑" : "☐", 25, MINT, medium);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(surface(PANEL));
+        mark.setMinHeight(dp(48));
+        mark.setContentDescription("סימון קובץ " + s(c, "name"));
+        mark.setOnClickListener(v -> {
+          if (!picks.add(id)) picks.remove(id);
+          mark.setText(picks.contains(id) ? "☑" : "☐");
+        });
+        equal(actions, mark);
+        if (num(c, "role") == 0 && num(c, "removed") == 0) {
+          TextView remove = text("✕", 25, 0xffff9999, medium);
+          remove.setGravity(Gravity.CENTER);
+          remove.setBackground(surface(PANEL));
+          remove.setMinHeight(dp(48));
+          remove.setContentDescription("בדיקת מחיקת קובץ " + s(c, "name"));
+          remove.setOnClickListener(v -> {
+            if (!picks.isEmpty() && !(picks.size() == 1 && picks.contains(id))) {
+              new AlertDialog.Builder(this)
+                  .setTitle("בחירת קובץ למחיקה")
+                  .setMessage("כבר סומנו " + picks.size()
+                      + " קבצים לפעולה מרוכזת. כדי לבדוק מחיקה של העותק הזה בלבד, "
+                      + "יש לבטל את הבחירה הקודמת. לא תבוצע מחיקה ללא אישור נוסף.")
+                  .setNegativeButton("השארת הסימונים", null)
+                  .setPositiveButton("בדיקת העותק הזה", (dialog, which) -> {
+                    picks.clear();
+                    picks.add(id);
+                    go(this::management);
+                  })
+                  .show();
+              return;
+            }
+            picks.clear();
+            picks.add(id);
+            go(this::management);
+          });
+          equal(actions, remove);
+        }
+        card.addView(actions);
+        add(card);
       }
     }
+
+    // Detailed diagnostic evidence is secondary to choosing the right file.
+    button("מדוע זוהו ככפולים?", () -> go(() -> {
+      screen("הסבר הזיהוי");
+      if (unified) note("הקבוצה נוצרה משילוב ראיות של מנגנוני הסריקה.");
+      else if (en.equals("קטלוג")) note("מנגנון הקטלוג קיבץ את הרשומות לפי כללי ההתאמה המקוריים.");
+      else if (en.equals("מכשיר")) note("מנגנון האפליקציה מצא התאמה לפי נתוני הקבצים וראיות נוספות.");
+      else if (en.equals("מותאם אישית")) note("ההתאמה נקבעה לפי כללי הסריקה המותאמת אישית.");
+      else note("ההתאמה נקבעה לפי חתימות התוכן.");
+      if (!why.isEmpty()) technical("הראיה המקורית (למתקדמים)", why);
+    }));
+    button("השוואת שמע", () -> go(() -> play(ids)));
+    button("השוואת פרטים", () -> go(() -> compare(ids)));
+    button("דיווח על זיהוי שגוי", () ->
+        confirm("הפרדת קבצים", "כל הזוגות בקבוצה יסומנו כשונים.", () -> review(ids, 1)));
+
   }
 
   void play(List<Long> ids) {
@@ -1825,16 +1821,36 @@ public final class Clean extends Activity {
         boolean valid = num(c, "r") == managementRun && Removal.allowed(l, c);
         ok &= valid;
         sum += num(c, "bytes");
-        button(
-            s(c, "name")
-                + " · "
-                + (valid ? "הסרה מהבחירה" : "מוגן או חסרה הרשאה · הסרה מהבחירה")
-                + "\n"
-                + location(s(c, "k")),
-            () -> {
-              picks.remove(id);
-              refresh();
-            });
+        LinearLayout selectedCard = row();
+        selectedCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+        selectedCard.setBackground(surface(PANEL));
+        LinearLayout info = row();
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView filename = text(s(c, "name"), 15, INK, medium);
+        filename.setSingleLine(true);
+        filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        info.addView(filename);
+        String fullLocation = location(s(c, "k"));
+        int slash = fullLocation.lastIndexOf('/');
+        String directory = slash < 0 ? fullLocation : fullLocation.substring(0, slash);
+        int parent = directory.lastIndexOf('/');
+        TextView path = text("תיקייה: " + (parent < 0 ? directory : directory.substring(parent + 1))
+            + (valid ? "" : " · מוגן או חסרה הרשאה"), 12, SOFT, regular);
+        path.setSingleLine(true);
+        path.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        path.setContentDescription("מיקום מלא: " + fullLocation);
+        info.addView(path);
+        equal(selectedCard, info);
+        TextView removeSelection = text("✕", 22, MINT, medium);
+        removeSelection.setGravity(Gravity.CENTER);
+        removeSelection.setBackground(surface(PANEL));
+        removeSelection.setContentDescription("הסרת " + s(c, "name") + " מהבחירה בלבד");
+        removeSelection.setOnClickListener(v -> {
+          picks.remove(id);
+          refresh();
+        });
+        selectedCard.addView(removeSelection, dp(48), dp(48));
+        add(selectedCard);
       }
     }
     String ids = selected(new ArrayList<>(picks));
@@ -2013,21 +2029,75 @@ public final class Clean extends Activity {
   }
 
   void experiments() {
-    screen("בדיקת כללים חדשים");
-    note(
-        "כאן אפשר לשנות את כללי ההשוואה בלי להשפיע על תוצאות הסריקה. הניסוי כולל רק שירים שיש להם"
-            + " כותרת, אמן ומשך ידוע.");
-    EditText name = field("שם הניסוי", ""), delta = field("הפרש משך מרבי באלפיות שנייה", "2000");
+    screen("סריקה מותאמת אישית");
+    note("1. תנו שם להגדרות. 2. בחרו משקלים וספי התאמה. 3. שמרו וחזרו לסריקה החדשה כדי לבחור את הכללים.");
+    button("מה ההבדל מהסריקה הרגילה?", () -> go(() -> {
+      screen("כללי הסריקה");
+      h("סריקת אפליקציה");
+      note("משתמשת במנגנון המקורי של Music-Updater. הזיהוי מתבצע לפי כלליו, לרבות בדיקות נוספות רק כאשר הן נדרשות.");
+      h("סריקת קטלוג");
+      note("משתמשת בכללי הקיבוץ המקוריים של בניית הקטלוג.");
+      h("סריקה מותאמת אישית");
+      note("מחשבת ציון ניסיוני לפי המשקלים שתבחרו. הציון אינו משמש במנגנוני המקור. נתונים חסרים אינם נחשבים סתירה.");
+    }));
+    h("שם וכללי בסיס");
+    EditText name = field("שם הניסוי", ""), delta = labeledNumber("הפרש משך מרבי (אלפיות שנייה)", "2000");
     delta.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    note("הפרש משך מרבי באלפיות שנייה. 2,000 הן שתי שניות.");
+    EditText sizePercent = labeledNumber("הפרש נפח מרבי (%)", "10");
+    sizePercent.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    note("משך באלפיות שנייה; נפח באחוזים. נתון חסר אינו נחשב סתירה.");
+    h("משקל כל נתון (0–100)");
+
+    String[] weightLabels = {"אמן וקרדיטים", "כותרת ושם השיר", "שם הקובץ",
+        "אלבום", "משך", "תאריך שינוי", "נפח"};
+    List<EditText> weightInputs = new ArrayList<>();
+    for (int i = 0; i < Trials.WEIGHT_KEYS.length; i++) {
+      EditText input = labeledNumber("משקל: " + weightLabels[i], "" + Trials.DEFAULT_WEIGHTS[i]);
+      input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+      weightInputs.add(input);
+    }
+    h("מתי נחשבת התאמה?");
+    EditText similarity = labeledNumber("דמיון מינימלי בשמות (%)", "100");
+    similarity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    EditText threshold = labeledNumber("ציון מינימלי לקבלת התאמה", "65");
+    threshold.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    h("אפשרויות נוספות");
     List<CheckBox> flags = new ArrayList<>();
     for (String s : Trials.options) flags.add(option(s, flags.isEmpty()));
     primary(
-        "שמירת כללי הניסוי",
+        "שמירת כללי הסריקה",
         () -> {
           String n = name.getText().toString().trim();
           if (n.isEmpty() || delta.length() == 0 || delta.length() > 9) {
             toast("הזינו שם והפרש משך תקין");
+            return;
+          }
+          int percent;
+          try {
+            percent = Integer.parseInt(sizePercent.getText().toString().trim());
+          } catch (NumberFormatException invalid) {
+            toast("הזינו אחוז נפח תקין");
+            return;
+          }
+          if (percent < 0 || percent > 100) {
+            toast("אחוז הנפח חייב להיות בין 0 ל־100");
+            return;
+          }
+          org.json.JSONObject weightConfig = new org.json.JSONObject();
+          try {
+            for (int i = 0; i < weightInputs.size(); i++) {
+              int weight = Integer.parseInt(weightInputs.get(i).getText().toString().trim());
+              if (weight < 0 || weight > 100) throw new NumberFormatException();
+              weightConfig.put(Trials.WEIGHT_KEYS[i], weight);
+            }
+            int score = Integer.parseInt(threshold.getText().toString().trim());
+            if (score < 0 || score > 100) throw new NumberFormatException();
+            weightConfig.put("threshold", score);
+            int similarityValue = Integer.parseInt(similarity.getText().toString().trim());
+            if (similarityValue < 0 || similarityValue > 100) throw new NumberFormatException();
+            weightConfig.put("similarity", similarityValue);
+          } catch (Exception invalid) {
+            toast("כל המשקלים וציון הסף חייבים להיות בין 0 ל־100");
             return;
           }
           int mask = 0;
@@ -2037,50 +2107,62 @@ public final class Clean extends Activity {
               n,
               Long.parseLong(delta.getText().toString()),
               mask);
+          l.sql("INSERT OR REPLACE INTO experiment_limits(name,size_percent) VALUES(?,?)",
+              n, percent);
+          l.sql("INSERT OR REPLACE INTO experiment_weights(name,config) VALUES(?,?)",
+              n, weightConfig.toString());
           refresh();
         });
     List<String> names = new ArrayList<>();
     try (Cursor c = l.query("SELECT name FROM experiments ORDER BY name")) {
       while (c.moveToNext()) names.add(c.getString(0));
     }
-    if (!names.isEmpty()) h("בחירת ניסוי להפעלה");
-    for (String n : names)
-      button(
-          n,
-          () -> {
-            List<String> options = new ArrayList<>(names);
-            options.remove(n);
-            options.add(0, "תוצאות הקטלוג בסריקה");
-            choose(
-                "למה להשוות את הניסוי?",
-                options.toArray(new String[0]),
-                i -> {
-                  if (busy) {
-                    toast("המתינו לסיום הסריקה");
-                    return;
-                  }
-                  long scan = r;
-                  int token = generation;
-                  stop = paused = false;
-                  toast("ההשוואה התחילה");
-                  worker.execute(
-                      () -> {
-                        try {
-                          long id = Trials.run(l, scan, n, i == 0 ? null : options.get(i));
-                          ui.post(
-                              () -> {
-                                if (token == generation) {
-                                  offset = 0;
-                                  go(() -> trial(id));
-                                }
-                              });
-                        } catch (Exception e) {
-                          ui.post(() -> toast("לא ניתן לבצע השוואה. " + e.getMessage()));
-                        }
-                      });
-                });
-          });
-    h("השוואות שמורות");
+    if (!names.isEmpty())
+      button("טעינת ניסוי שמור לעריכה", () ->
+          choose("בחרו ניסוי לעריכה", names.toArray(new String[0]), i -> {
+            String selected = names.get(i);
+            try (Cursor saved = l.query("SELECT delta,norm FROM experiments WHERE name=?", selected)) {
+              if (!saved.moveToFirst()) return;
+              name.setText(selected);
+              delta.setText("" + saved.getLong(0));
+              int bits = saved.getInt(1);
+              for (int k = 0; k < flags.size(); k++)
+                flags.get(k).setChecked((bits & (1 << k)) != 0);
+              String percent = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", selected);
+              sizePercent.setText(percent.isEmpty() ? "10" : percent);
+              org.json.JSONObject config = Trials.weights(l, selected);
+              for (int k = 0; k < weightInputs.size(); k++)
+                weightInputs.get(k).setText("" + config.getInt(Trials.WEIGHT_KEYS[k]));
+              threshold.setText("" + config.getInt("threshold"));
+              similarity.setText("" + config.getInt("similarity"));
+              toast("הגדרות הניסוי נטענו. ניתן לשנות ולשמור.");
+            } catch (Exception invalid) {
+              toast("לא ניתן לטעון את הגדרות הניסוי");
+            }
+          }));
+    note("לאחר שמירת ההגדרות, חזרו לאפשרויות הסריקה ובחרו 'סריקה מותאמת אישית' ואת שם ההגדרה ששמרתם. אין צורך להפעיל השוואה לקטלוג.");
+    if (!names.isEmpty()) h("כללים שמורים");
+    for (String savedName : names)
+      button(savedName + " · עריכת הגדרות", () -> {
+        try (Cursor saved = l.query("SELECT delta,norm FROM experiments WHERE name=?", savedName)) {
+          if (!saved.moveToFirst()) return;
+          name.setText(savedName);
+          delta.setText("" + saved.getLong(0));
+          int bits = saved.getInt(1);
+          for (int k = 0; k < flags.size(); k++)
+            flags.get(k).setChecked((bits & (1 << k)) != 0);
+          String percent = l.one("SELECT size_percent FROM experiment_limits WHERE name=?", savedName);
+          sizePercent.setText(percent.isEmpty() ? "10" : percent);
+          org.json.JSONObject config = Trials.weights(l, savedName);
+          for (int k = 0; k < weightInputs.size(); k++)
+            weightInputs.get(k).setText("" + config.getInt(Trials.WEIGHT_KEYS[k]));
+          threshold.setText("" + config.getInt("threshold"));
+          similarity.setText("" + config.getInt("similarity"));
+        } catch (Exception invalid) {
+          toast("לא ניתן לטעון את ההגדרות");
+        }
+      });
+    h("השוואות קודמות לצורכי אבחון");
     try (Cursor c =
         l.query("SELECT id,config,added,lost FROM trials WHERE r=" + r + " ORDER BY id DESC")) {
       while (c.moveToNext()) {
@@ -2132,7 +2214,11 @@ public final class Clean extends Activity {
                 + c.getString(3)
                 + " · "
                 + c.getString(4),
-            () -> go(() -> compare(Arrays.asList(a, b))));
+            () -> go(() -> {
+              screen("פירוט ראיות");
+              note(Trials.pairExplanation(l, id, a, b));
+              button("השוואת הקבצים", () -> go(() -> compare(Arrays.asList(a, b))));
+            }));
       }
       pages(c.getCount());
     }

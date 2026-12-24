@@ -18,6 +18,9 @@ final class ScanWizard {
     l = a.l;
     this.scope = scope;
     this.editing = editing;
+    // Persist the user's choice across new scan wizards. The library-edit
+    // flow does not modify the scan preference.
+    if (!editing) scope.audioContent = l.prefs.getBoolean("scan_audio_content", true);
   }
 
   void add(String u) {
@@ -150,7 +153,10 @@ final class ScanWizard {
     if (l.count("sets") > 0) a.button("טעינת מיקומים שמורים", this::saved);
     if (l.count("known") > 0) a.button("הוספה ממיקומים קודמים", this::recent);
     a.button(
-        scope.mode == 2 ? "סריקה חכמה · אפשרויות נוספות" : "אפשרויות סריקה מותאמות",
+        "סוג הסריקה · " + (scope.mode == 6
+            ? "מותאמת אישית: " + scope.customRule
+            : scope.mode >= 0 && scope.mode < a.modes.length
+                ? a.modes[scope.mode] : "רגילה"),
         () -> a.go(this::options));
   }
 
@@ -225,21 +231,39 @@ final class ScanWizard {
   }
 
   void options() {
-    a.screen("אפשרויות סריקה");
+    a.screen("בחירת סוג סריקה");
+    a.note("בחרו מנגנון מקורי של Music-Updater או סריקה מותאמת אישית עם משקלים וספים שבחרתם.");
+    a.button("סריקה מותאמת אישית", () -> {
+      List<String> names = new ArrayList<>();
+      try (Cursor c = l.query("SELECT name FROM experiments ORDER BY name")) {
+        while (c.moveToNext()) names.add(c.getString(0));
+      }
+      if (names.isEmpty()) {
+        a.toast("תחילה הגדירו כללי סריקה מותאמים");
+        a.go(a::experiments);
+        return;
+      }
+      a.choose("בחרו כללי סריקה", names.toArray(new String[0]), i -> {
+        scope.mode = 6;
+        scope.customRule = names.get(i);
+        a.onBackPressed();
+      });
+    });
+    a.button("יצירת כללי סריקה מותאמים", () -> a.go(a::experiments));
     a.button(
         "סריקה חכמה",
         () -> {
           scope.mode = 2;
           a.onBackPressed();
         });
-    a.note("משווה את תוכן הקבצים ואת פרטי השירים. התאמות שדורשות האזנה יוצגו בנפרד.");
+    a.note("משווה בנפרד את מנגנון המכשיר ומנגנון הקטלוג לפי כללי המקור, ללא הוספת זיהוי עצמאי.");
     a.button(
         "בדיקת תוכן בלבד",
         () -> {
           scope.mode = 4;
           a.onBackPressed();
         });
-    a.note("חיפוש קבצים זהים ושמע זהה בקובצי MP3 גם כשהתגיות שונות.");
+    a.note("בדיקת תוכן עצמאית לאבחון בלבד; אינה משנה את תוצאות מנגנוני המקור.");
     a.button(
         "השוואה · " + a.policies[scope.policy],
         () ->
@@ -260,6 +284,9 @@ final class ScanWizard {
                   scope.mode = i;
                   a.refresh();
                 }));
+    a.note("האפשרות הבאה משפיעה על בדיקת תוכן בלבד, ולא על כללי זיהוי הכפילויות המקוריים.");
+    a.option("בדיקת חתימת תוכן שמע במצב תוכן בלבד", scope.audioContent)
+        .setOnCheckedChangeListener((v, on) -> scope.audioContent = on);
     a.option("קריאה מחדש של כל הקבצים", scope.strict)
         .setOnCheckedChangeListener((v, on) -> scope.strict = on);
     a.primary("חזרה למיקומים", a::onBackPressed);
@@ -276,6 +303,7 @@ final class ScanWizard {
     }
     String config = scope.snapshot();
     if (editing) scope.saveLibrary(l);
+    else l.prefs.edit().putBoolean("scan_audio_content", scope.audioContent).apply();
     a.start(config);
   }
 }

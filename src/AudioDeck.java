@@ -110,7 +110,19 @@ final class AudioDeck {
     SeekBar seek = new SeekBar(a);
     seek.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_LTR);
     seek.setContentDescription("מיקום השמעה");
-    a.add(seek);
+    for (int i = 0; i < ids.size(); i++) {
+      final int at = i;
+      long fileId = ids.get(i);
+      String filename = a.l.one("SELECT name FROM files WHERE id=" + fileId)
+          .replaceFirst("(?i)\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$", "");
+      TextView choice = a.text(filename, 16, INK, a.medium);
+      choice.setBackground(a.surface(PANEL));
+      choice.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
+      choice.setContentDescription("בחירת קובץ להשמעה " + filename);
+      choice.setOnClickListener(v -> start(ids, at, true));
+      a.add(choice);
+    }
+    // Seek bar and playback control share one compact transport row.
     seek.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           public void onProgressChanged(SeekBar bar, int progress, boolean user) {
@@ -121,28 +133,21 @@ final class AudioDeck {
 
           public void onStopTrackingTouch(SeekBar b) {}
         });
-    a.button(
-        "השמעה או השהיה",
-        () -> {
-          if (ready) pause();
-          else start(ids, 0, false);
-        });
-    for (int d : new int[] {-1, 1})
-      a.button(
-          d == 1 ? "הבא" : "הקודם",
-          () -> start(ids, ids.indexOf(queue.isEmpty() ? -1L : queue.get(current)) + d, false));
-    for (int d : new int[] {-10, 10})
-      a.button(
-          d > 0 ? "10 שניות קדימה" : "10 שניות אחורה",
-          () -> {
-            if (ready) player.seekTo(Math.max(0, player.getCurrentPosition() + 1000 * d));
-          });
-    a.note("בחירת עותק אחר תשמור על נקודת ההשמעה במידת האפשר.");
-    for (int i = 0; i < ids.size(); i++) {
-      int at = i;
-      a.button(
-          a.l.one("SELECT name FROM files WHERE id=" + ids.get(i)), () -> start(ids, at, true));
-    }
+    // Compact comparison: individual file choices above the shared seekbar.
+    // The transport has one icon control; no next/previous or skip buttons.
+    LinearLayout transport = a.row();
+    TextView toggle = a.text("▶", 24, MINT, a.medium);
+    toggle.setContentDescription("הפעלה או השהיה");
+    toggle.setBackground(a.surface(PANEL));
+    toggle.setGravity(android.view.Gravity.CENTER);
+    toggle.setOnClickListener(v -> {
+      if (ready) pause();
+      else start(ids, 0, false);
+      toggle.setText(ready && player != null && player.isPlaying() ? "Ⅱ" : "▶");
+    });
+    transport.addView(toggle, a.dp(52), a.dp(48));
+    a.equal(transport, seek);
+    a.add(transport);
     a.ui.post(
         new Runnable() {
           public void run() {
@@ -150,10 +155,9 @@ final class AudioDeck {
             if (ready) {
               seek.setMax(player.getDuration());
               seek.setProgress(player.getCurrentPosition());
+              toggle.setText(player.isPlaying() ? "Ⅱ" : "▶");
               now.setText(
-                  name
-                      + "\n"
-                      + "\u2066"
+                  "\u2066"
                       + a.time(seek.getProgress())
                       + " / "
                       + a.time(seek.getMax())

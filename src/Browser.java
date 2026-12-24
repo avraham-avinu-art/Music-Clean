@@ -86,22 +86,9 @@ final class Browser extends BaseAdapter {
       st.reset();
     }
     a.selectScope(library ? -1 : run);
-    if (groups) {
-      a.totals();
-      a.button(
-          "מיקומי הסריקה · " + a.date(run),
-          () ->
-              a.go(
-                  () -> {
-                    a.screen("מיקומי הסריקה");
-                    a.note(Scope.places(a.run("config")));
-                  }));
-      a.button(
-          "התאמות נוספות לבדיקה",
-          () -> {
-            a.offset = 0;
-            a.go(a::related);
-          });
+    if (groups && !a.picks.isEmpty()) {
+      a.button("ניהול הקבצים שסומנו · " + a.picks.size(),
+          () -> a.go(a::management));
     }
     if (library) {
       LinearLayout actions = a.row();
@@ -131,6 +118,8 @@ final class Browser extends BaseAdapter {
     clear.setContentDescription("ניקוי החיפוש");
     line.addView(clear, a.dp(48), a.dp(48));
     a.add(line);
+    // Duplicate results need only a search field, not sort/direction/filter bars.
+    if (!groups) {
     LinearLayout bar = a.row();
     a.equal(
         bar,
@@ -172,6 +161,7 @@ final class Browser extends BaseAdapter {
             st.field.isEmpty() && st.level < 0 && a.filter.isEmpty() ? "סינון" : "סינון ✓",
             this::filter));
     a.add(bar);
+    }
     if (!groups) a.selection();
     counter = a.label("טוען…", 14, SOFT);
     a.scroll.removeView(a.page);
@@ -380,7 +370,7 @@ final class Browser extends BaseAdapter {
                                       ? " · כפילויות"
                                       : " · " + a.location(st.value)));
                   notifyDataSetChanged();
-                  if (restore && st.top > 0) list.setSelectionFromTop(Math.min(st.top, n), st.y);
+                  if (restore && n > 0) list.setSelectionFromTop(Math.min(st.top, n - 1), st.y);
                 });
           } catch (Exception e) {
             a.ui.post(() -> counter.setText("החיפוש נכשל. נסו לאפס את המסננים."));
@@ -463,6 +453,7 @@ final class Browser extends BaseAdapter {
   void open(int pos) {
     Item t = getItem(pos);
     if (t == null) return;
+    remember();
     if (groups) a.go(() -> a.groupPage("מאוחד", "" + t.id));
     else a.go(() -> a.file(t.id));
   }

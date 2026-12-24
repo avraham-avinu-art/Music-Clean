@@ -362,30 +362,15 @@ public class Smoke extends Instrumentation {
       }
       require(l.count("files WHERE " + where + " AND full<>''") == 5, "hashing " + errors);
       require(l.count("files WHERE " + where + " AND issue<>''") >= 1, "malformed input");
-      for (String e : new String[] {"מכשיר", "קטלוג", "קובץ", "שמע"}) {
-        long n =
-            l.count(
-                "groupset WHERE engine='"
-                    + e
-                    + "' AND f IN (SELECT id FROM files WHERE "
-                    + where
-                    + ")");
-        require(
-            n >= 2,
-            "missing "
-                + e
-                + " "
-                + errors
-                + " "
-                + l.one("SELECT group_concat(detail) FROM events WHERE r=" + id));
-        if (e.equals("שמע")) require(n == 3, "payload count=" + n);
-        if (e.equals("קובץ")) require(n == 2, "full hash count=" + n);
+      // Source parity mode must not inject independent content audit groups.
+      for (String e : new String[] {"מכשיר", "קטלוג"}) {
+        long n = l.count("groupset WHERE r=" + id + " AND engine='" + e + "'");
+        require(n >= 2, "missing original source engine " + e);
         report.putLong(e, n);
       }
       require(
-          l.count("groupset WHERE r=" + id + " AND engine='קובץ' AND reason LIKE '%כל הבתים%'")
-              == 2,
-          "byte verification");
+          l.count("groupset WHERE r=" + id + " AND engine IN ('קובץ','שמע')") == 0,
+          "content audit leaked into source engines");
       require(Library.sameBytes(l.resolver, generated.get(0), generated.get(1)), "same bytes");
       require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(2)), "tag change");
       require(!Library.sameBytes(l.resolver, generated.get(0), generated.get(3)), "same size only");
@@ -403,7 +388,9 @@ public class Smoke extends Instrumentation {
                       + " AND (a.r<>e.r OR b.r<>e.r OR a.id IS NULL OR b.id IS NULL OR e.a>=e.b)")
               == 0,
           "foreign candidates");
-      require(links >= 3, "missing extended matches");
+      // Independent descriptor expansion is intentionally disabled in source
+      // parity mode. Its evidence must not alter original engine results.
+      require(links == 0, "experimental evidence leaked into source scan");
       report.putLong("extendedLinks", links);
       checkpoint("descriptors");
       int direct = l.direct.get();
@@ -608,8 +595,8 @@ public class Smoke extends Instrumentation {
             a.term = "";
             a.file(ids.get(0));
             a.groupPage(
-                "קובץ",
-                l.one("SELECT g FROM groupset WHERE f=" + ids.get(0) + " AND engine='קובץ'"));
+                "קטלוג",
+                l.one("SELECT g FROM groupset WHERE r=" + id + " AND engine='קטלוג' LIMIT 1"));
             List<Long> pair = ids.subList(0, 2);
             a.compare(pair);
             a.play(pair);
@@ -689,6 +676,151 @@ public class Smoke extends Instrumentation {
       report.putString(
           "strict",
           l.one("SELECT group_concat(stage||'='||elapsed) FROM timing WHERE r=" + strict));
+      checkpoint("audio content option");
+      long withoutAudio = l.nextScanId();
+      l.start(
+          withoutAudio,
+          new org.json.JSONObject(l.one("SELECT config FROM runs WHERE id=" + id))
+              .put("mode", 4)
+              .put("strict", true)
+              .put("audioContent", false)
+              .toString());
+      while (Library.busy) Thread.sleep(50);
+      require(
+          l.one("SELECT state FROM runs WHERE id=" + withoutAudio).equals("הסתיימה")
+              && l.count("groupset WHERE r=" + withoutAudio + " AND engine='קובץ'") == 2
+              && l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
+          "audio content opt-out");
+      report.putString("audioContent", "opt-out preserves full-file groups");
+      // The fast path must be observable, and the opt-out must not
+      // accidentally suppress the full-file duplicate engine.
+      require(
+          l.count("events WHERE r=" + withoutAudio
+              + " AND kind='סינון קבצים ללא מועמד'") == 1,
+          "missing full-only prefilter accounting");
+
+      // Compare every exact-file group member across runs, not only the
+      // number of memberships. Run-local row IDs differ, so compare file keys.
+      String fullMembers =
+          "SELECT g.g, f.k FROM groupset g JOIN files f ON f.id=g.f "
+              + "WHERE g.r=? AND g.engine='קובץ'";
+      String diff =
+          "SELECT count(*) FROM ("
+              + "SELECT g,k FROM (" + fullMembers + ") WHERE 1=1"
+              + " EXCEPT SELECT g,k FROM (" + fullMembers + ") WHERE 1=1)";
+      // Parameter order: enabled run, disabled run.
+      require(
+          Long.parseLong(l.one(diff, "" + strict, "" + withoutAudio)) == 0
+              && Long.parseLong(l.one(diff, "" + withoutAudio, "" + strict)) == 0,
+          "audio opt-out changed exact-file group membership");
+
+      // A full-file digest is still calculated even when audio matching is
+      // disabled, and the optional audio group must not leak into results.
+      require(
+          l.count("files WHERE r=" + withoutAudio + " AND length(full)=64") > 0,
+          "audio opt-out skipped full-file hashing");
+      require(
+          l.count("groupset WHERE r=" + withoutAudio + " AND engine='שמע'") == 0,
+          "audio opt-out emitted audio group");
+
+      checkpoint("fuzzy evidence diagnostics");
+      require(Trials.textSimilarity("שלום", "שלום", 1) == 100,
+          "identical normalized titles must score 100");
+      require(Trials.textSimilarity("שלום", "שלומי", 1) < 100,
+          "different titles must not score exact");
+      require(Trials.textSimilarity("", "שלום", 1) == -1,
+          "missing title must remain unknown");
+      org.json.JSONObject fuzzy = new org.json.JSONObject()
+          .put("artist", 0).put("title", 100).put("filename", 0)
+          .put("album", 0).put("duration", 0).put("date", 0)
+          .put("size", 0).put("threshold", 60).put("similarity", 70);
+      org.json.JSONObject breakdown = Trials.evidenceDetail(fuzzy,
+          new String[]{"", "שלום", "", ""}, new String[]{"", "שלומי", "", ""},
+          1, 0, 0, 0, 0, 0, 0, 0, 10);
+      require(breakdown.getInt("score") == 100
+              && breakdown.getJSONObject("title").getInt("similarity") >= 70,
+          "fuzzy evidence breakdown incorrect");
+      checkpoint("weighted evidence scoring");
+      org.json.JSONObject weights = new org.json.JSONObject()
+          .put("artist", 30).put("title", 30).put("filename", 10)
+          .put("album", 10).put("duration", 10).put("date", 5)
+          .put("size", 5).put("threshold", 65);
+      String[] evidenceLeft = {"אמן אחד", "כותרת", "track.mp3", "אלבום"};
+      String[] evidenceRight = {"אמן אחד", "כותרת", "other.mp3", "אלבום"};
+      int strong = Trials.weightedScore(weights, evidenceLeft, evidenceRight, 1,
+          180000, 180500, 4000000, 4010000, 0, 0, 5000, 10);
+      require(strong >= 65, "strong weighted evidence rejected");
+      weights.put("threshold", 95);
+      require(strong < weights.getInt("threshold"), "weighted threshold ignored");
+      weights.put("artist", 0);
+      int withoutArtist = Trials.weightedScore(weights, evidenceLeft, evidenceRight, 1,
+          180000, 180500, 4000000, 4010000, 0, 0, 5000, 10);
+      require(withoutArtist >= 0 && withoutArtist <= 100, "weighted score out of range");
+      checkpoint("custom scan configuration");
+      Scope customScope = new Scope();
+      customScope.add("media:external_primary");
+      customScope.mode = 6;
+      customScope.customRule = "custom-qa";
+      org.json.JSONObject customSnapshot = new org.json.JSONObject(customScope.snapshot());
+      require(customSnapshot.getInt("mode") == 6
+              && "custom-qa".equals(customSnapshot.getString("customRule")),
+          "custom scan selection lost");
+      // Execute the custom scan end-to-end, not just serialize its settings.
+      l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
+          "custom-qa", 5000, 1);
+      l.sql("INSERT OR REPLACE INTO experiment_weights(name,config) VALUES(?,?)",
+          "custom-qa", new org.json.JSONObject()
+              .put("artist", 0).put("title", 100).put("filename", 0)
+              .put("album", 0).put("duration", 0).put("date", 0)
+              .put("size", 0).put("threshold", 100)
+              .put("similarity", 100).toString());
+      Scope actualCustom = new Scope();
+      actualCustom.add(root("A"));
+      actualCustom.mode = 6;
+      actualCustom.customRule = "custom-qa";
+      long customRun = scan(l, actualCustom.snapshot(), 3);
+      require(l.count("files WHERE r=" + customRun) == 3,
+          "custom scan failed to discover files");
+      require(l.count("groupset WHERE r=" + customRun
+              + " AND engine NOT IN ('מותאם אישית')") == 0,
+          "source engine leaked into custom scan");
+      l.sql("DELETE FROM experiment_weights WHERE name=?", "custom-qa");
+      l.sql("DELETE FROM experiments WHERE name=?", "custom-qa");
+      checkpoint("experiment evidence controls");
+      l.sql("INSERT OR REPLACE INTO experiments(name,delta,norm) VALUES(?,?,?)",
+          "qa-evidence", 5000, 64 | 128 | 16);
+      l.sql("INSERT OR REPLACE INTO experiment_limits(name,size_percent) VALUES(?,?)",
+          "qa-evidence", 7);
+      org.json.JSONObject evidenceConfig = new org.json.JSONObject(Trials.summary(l, "qa-evidence"));
+      require(evidenceConfig.getInt("delta") == 5000
+              && evidenceConfig.getInt("sizePercent") == 7
+              && evidenceConfig.getInt("flags") == (64 | 128 | 16),
+          "experimental evidence settings not persisted");
+      l.sql("DELETE FROM experiment_limits WHERE name=?", "qa-evidence");
+      l.sql("DELETE FROM experiments WHERE name=?", "qa-evidence");
+      checkpoint("audio preference persistence");
+      l.prefs.edit().putBoolean("scan_audio_content", false).commit();
+      ScanWizard restoredOff = new ScanWizard(a, new Scope(), false);
+      require(!restoredOff.scope.audioContent, "audio preference off not restored");
+      l.prefs.edit().putBoolean("scan_audio_content", true).commit();
+      ScanWizard restoredOn = new ScanWizard(a, new Scope(), false);
+      require(restoredOn.scope.audioContent, "audio preference on not restored");
+      l.prefs.edit().remove("scan_audio_content").commit();
+      ScanWizard defaultOn = new ScanWizard(a, new Scope(), false);
+      require(defaultOn.scope.audioContent, "audio preference default changed");
+      // Verify the serialized scan configuration actually carries the
+      // user's choice; restoring the wizard alone does not prove this.
+      Scope audioDisabled = new Scope();
+      audioDisabled.add(root("B"));
+      audioDisabled.audioContent = false;
+      require(
+          !new org.json.JSONObject(audioDisabled.snapshot()).getBoolean("audioContent"),
+          "audio preference lost in scan snapshot");
+      Scope audioEnabled = new Scope();
+      audioEnabled.add(root("B"));
+      require(
+          new org.json.JSONObject(audioEnabled.snapshot()).getBoolean("audioContent"),
+          "audio preference default missing from scan snapshot");
       checkpoint("media to folder");
       Scope folder = new Scope();
       folder.mode = 4;

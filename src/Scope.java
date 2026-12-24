@@ -36,8 +36,9 @@ final class Scope {
   }
 
   final Map<String, Place> entries = new LinkedHashMap<>();
-  boolean strict;
+  boolean strict, audioContent = true;
   int mode = 2, policy;
+  String customRule = "";
 
   void add(String uri) {
     entries.putIfAbsent(uri, new Place(uri, 0, true));
@@ -92,6 +93,8 @@ final class Scope {
         .put("mode", mode)
         .put("policy", policy)
         .put("strict", strict)
+        .put("audioContent", audioContent)
+        .put("customRule", customRule)
         .toString();
   }
 

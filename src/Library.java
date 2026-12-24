@@ -54,9 +54,11 @@ final class Library {
             + " INTEGER,full TEXT,audio TEXT,md5 TEXT,tags TEXT,search TEXT,issue TEXT,removed"
             + " INTEGER DEFAULT 0,scope TEXT,UNIQUE(r,k))");
     sql("CREATE INDEX IF NOT EXISTS scope_order ON files(r,scope,role DESC,id)");
+    sql("CREATE INDEX IF NOT EXISTS scan_size_candidates ON files(r,scope,bytes)");
     sql("CREATE INDEX IF NOT EXISTS digest ON files(r,scope,full)");
     sql("CREATE INDEX IF NOT EXISTS payload ON files(r,scope,audio)");
     sql("CREATE INDEX IF NOT EXISTS cache ON files(k,full)");
+    sql("CREATE INDEX IF NOT EXISTS scan_reuse_lookup ON files(k,uri,bytes,modified,id)");
     sql("CREATE INDEX IF NOT EXISTS addresses ON files(r,uri)");
     sql("CREATE INDEX IF NOT EXISTS listing ON files(r,name)");
     sql(
@@ -138,6 +140,7 @@ final class Library {
   volatile String runningConfig;
   int policy, mode, seen;
   final Set<String> exclusions = new HashSet<>(), protectedRoots = new HashSet<>();
+  final Set<String> ignoredKeys = new HashSet<>();
 
   void event(String type, String detail) {
     sql("INSERT INTO events VALUES(?,?,?)", run, type, detail);
@@ -171,13 +174,17 @@ final class Library {
     for (String x : protectedRoots)
       if (under(k.toLowerCase(Locale.ROOT), x) || u.toString().toLowerCase(Locale.ROOT).equals(x))
         role = 1;
-    if (!one("SELECT k FROM ignored WHERE k=?", k).isEmpty()) return;
+    if (ignoredKeys.contains(k)) return;
     String scope = policy == 1 ? folder : policy == 2 ? vol : "*";
     String fmt = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    // A path may be discovered through multiple roots. Keep the first
+    // discovered metadata, but promote its role if a protected root also
+    // contains it. One UPSERT replaces INSERT plus a second UPDATE.
     sql(
-        "INSERT OR IGNORE INTO"
+        "INSERT INTO"
             + " files(r,k,uri,name,folder,volume,role,bytes,modified,created,format,scope)"
-            + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+            + " ON CONFLICT(r,k) DO UPDATE SET role=max(files.role,excluded.role)",
         run,
         k,
         u.toString(),
@@ -190,7 +197,6 @@ final class Library {
         creation,
         fmt,
         scope);
-    if (role == 1) sql("UPDATE files SET role=1 WHERE r=? AND k=?", run, k);
     progress = "מחפשים מוזיקה במיקומים שבחרת · נמצאו " + (++seen) + " פריטים";
   }
 
@@ -286,6 +292,7 @@ final class Library {
             null,
             null)) {
       while (c.moveToNext()) {
+        check();
         Uri u = item != null ? item : ContentUris.withAppendedId(base, c.getLong(0));
 
         discover(
@@ -310,15 +317,44 @@ final class Library {
   final AtomicInteger cached = new AtomicInteger(),
       direct = new AtomicInteger(),
       staged = new AtomicInteger();
-  boolean strict;
+  boolean strict, audioContent = true;
+  // A positive metadata lookup can serve multiple identical-content files
+  // during one scan. Negative lookups are not cached: another worker may
+  // publish the missing metadata later in the same run.
+  // Bound the shared metadata cache so a very large first scan cannot retain
+  // one tags JSON object per distinct file indefinitely.
+  static final int MAX_SHARED_METADATA = 2048;
+  final ConcurrentHashMap<String, String> metadataByDigest = new ConcurrentHashMap<>();
+  // Serialize admission only, not lookups. A concurrent size check alone
+  // could admit more than the configured limit when several workers finish
+  // hashing at the same time.
+  synchronized void rememberMetadata(String key, String value) {
+    if (value == null || value.isEmpty()) return;
+    if (metadataByDigest.containsKey(key)) return;
+    if (metadataByDigest.size() < MAX_SHARED_METADATA)
+      metadataByDigest.putIfAbsent(key, value);
+  }
+  final AtomicInteger sharedMetadataHits = new AtomicInteger();
+  final AtomicInteger sharedMetadataMisses = new AtomicInteger();
+  // Acoustic decoding is expensive. Identical full SHA-256 payloads can
+  // share a successful result within one run; failures are never cached.
+  final Map<String, AcousticFingerprint.Result> acousticByDigest =
+      new LinkedHashMap<String, AcousticFingerprint.Result>(64, .75f, true) {
+        @Override protected boolean removeEldestEntry(
+            Map.Entry<String, AcousticFingerprint.Result> entry) {
+          return size() > 128;
+        }
+      };
+  final AtomicInteger acousticReuseHits = new AtomicInteger();
 
   boolean reuse(Cursor c) {
     if (strict || !s(c, "uri").startsWith("content://media/")) return false;
     String q =
-        "SELECT a.* FROM revisions prev JOIN revisions now ON now.stamp=prev.stamp JOIN files a ON"
-            + " a.id=prev.f JOIN runs z ON z.id=a.r WHERE now.f=? AND a.id<>now.f AND a.k=? AND"
-            + " a.uri=? AND a.bytes=? AND a.modified=? AND a.removed=0 AND a.issue='' AND"
-            + " length(a.full)=64 AND z.version=? ORDER BY a.id DESC LIMIT 1";
+        "SELECT a.* FROM files a JOIN revisions prev ON prev.f=a.id"
+            + " JOIN revisions now ON now.stamp=prev.stamp AND now.f=?"
+            + " JOIN runs z ON z.id=a.r WHERE a.k=? AND a.uri=? AND a.bytes=?"
+            + " AND a.modified=? AND a.id<>now.f AND a.removed=0 AND a.issue=''"
+            + " AND length(a.full)=64 AND z.version=? ORDER BY a.id DESC LIMIT 1";
     try (Cursor old =
         query(q, s(c, "id"), s(c, "k"), s(c, "uri"), s(c, "bytes"), s(c, "modified"), VERSION)) {
       if (!old.moveToFirst()) return false;
@@ -343,7 +379,6 @@ final class Library {
   }
 
   void inspect(Cursor c) throws Exception {
-    if (reuse(c)) return;
     Uri u = Uri.parse(s(c, "uri"));
     try (AssetFileDescriptor afd = resolver.openAssetFileDescriptor(u, "r")) {
       if (afd != null
@@ -397,15 +432,24 @@ final class Library {
       h = AudioHasher.hashStream(in, () -> stop);
       issue = "לא זוהה פורמט שמע תקין. אפשר להשוות את הקובץ המלא בלבד.";
     }
-    String cache =
-        strict
-            ? ""
-            : one(
+    String digestKey = h.fullSha256 + ":" + h.size;
+    String cache = "";
+    if (!strict) {
+      cache = metadataByDigest.get(digestKey);
+      if (cache == null) {
+        sharedMetadataMisses.incrementAndGet();
+        cache =
+            one(
                 "SELECT tags FROM files JOIN runs ON runs.id=r WHERE full=? AND bytes=? AND"
-                    + " version=? AND issue='' LIMIT 1",
+                    + " version=? AND issue='' AND tags IS NOT NULL AND tags<>'' LIMIT 1",
                 h.fullSha256,
                 "" + h.size,
                 VERSION);
+        if (!cache.isEmpty()) rememberMetadata(digestKey, cache);
+      } else {
+        sharedMetadataHits.incrementAndGet();
+      }
+    }
     AudioMetadata.Value t;
     long rate = 0;
     if (cache.isEmpty()) {
@@ -506,6 +550,11 @@ final class Library {
                 MusicIdentity.profile(t.title, t.artist, t.album, s(c, "name"))),
         issue,
         id);
+    // Publish after persistence succeeds. This avoids sharing data from an
+    // analysis that failed before its database update was committed.
+    if (!strict && issue.isEmpty()) {
+      rememberMetadata(digestKey, t.toJson().put("rate", rate).toString());
+    }
   }
 
   static Song song(Cursor c) {
@@ -543,10 +592,26 @@ final class Library {
       String kind = "תוכן", why = "Store.duplicateUri";
       if (ref.isEmpty()) {
         DuplicateDetector.Match m = detector.metadataMatch(x, tags);
+        // Source parity: the device detector decides whether acoustic evidence
+        // is needed. The optional content-audit switch must not alter it.
         if (!m.found()) {
           List<String> refs = detector.acousticCandidates(x, tags);
           if (!refs.isEmpty()) {
-            AcousticFingerprint.Result fp = AcousticFingerprint.read(ctx, Uri.parse(u), () -> stop);
+            String acousticKey = h.fullSha256 + ":" + h.size;
+            AcousticFingerprint.Result fp;
+            synchronized (acousticByDigest) {
+              fp = strict ? null : acousticByDigest.get(acousticKey);
+            }
+            if (fp != null) {
+              acousticReuseHits.incrementAndGet();
+            } else {
+              fp = AcousticFingerprint.read(ctx, Uri.parse(u), () -> stop);
+              if (!strict && fp != null && fp.usable) {
+                synchronized (acousticByDigest) {
+                  acousticByDigest.put(acousticKey, fp);
+                }
+              }
+            }
             m = detector.acousticMatch(refs, fp);
             event("מועמדי שמע", id + " " + refs + " " + fp.reason);
           }
@@ -598,10 +663,30 @@ final class Library {
   }
 
   void identify() throws Exception {
-    if (mode == 4 || mode == 2 || mode == 3) {
+    if (mode == 6) {
+      String rule = new JSONObject(one("SELECT config FROM runs WHERE id=" + run))
+          .optString("customRule", "");
+      if (rule.isEmpty() || one("SELECT count(*) FROM experiments WHERE name=?", rule).equals("0"))
+        throw new IllegalArgumentException("לא נבחרו כללי סריקה מותאמים");
+      sql("DELETE FROM trial_hits");
+      Trials.calculate(this, run, rule, 1, policy == 3);
+      sql("INSERT OR IGNORE INTO groupset SELECT ?,?,('custom-'||a||'-'||b),a,?"
+          + " FROM trial_hits WHERE side=1",
+          run, "מותאם אישית", "התאמה לפי כללי הסריקה המותאמים");
+      sql("INSERT OR IGNORE INTO groupset SELECT ?,?,('custom-'||a||'-'||b),b,?"
+          + " FROM trial_hits WHERE side=1",
+          run, "מותאם אישית", "התאמה לפי כללי הסריקה המותאמים");
+      return;
+    }
+    // Content auditing is independent from the original device/catalog engines.
+    // Only the explicitly selected content-only mode emits content groups.
+    if (mode == 4) {
       progress = "חיפוש קבצים עם חתימות תוכן זהות";
       contentGroups("full", "קובץ", "חתימות הקבצים זהות. ממתינים לאימות מלא.");
-      contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
+      if (audioContent) {
+        progress = "חיפוש כפילויות לפי תוכן שמע";
+        contentGroups("audio", "שמע", "חתימות השמע בקובצי MP3 זהות לאחר הסרת התגיות.");
+      }
     }
     if (mode == 4) return;
     Store store = Store.get(ctx);
@@ -648,7 +733,8 @@ final class Library {
             if (index.inTransaction()) index.endTransaction();
           }
         }
-        if (mode == 2 || mode == 3) Unified.expand(this, store, settings, scope);
+        // Do not add a second, independent acoustic/evidence pass to source
+        // parity scans. Device and catalog groups remain separately inspectable.
         if (catalog) {
           progress = "קיבוץ הקטלוג · " + ids.length;
           PageRead.begin(() -> stop);
@@ -754,24 +840,129 @@ final class Library {
     sql("INSERT INTO timing VALUES(?,?,?,?)", run, stage, SystemClock.elapsedRealtime() - start, n);
   }
 
+  /**
+   * Cheap candidate census, not an exclusion rule. Different byte lengths can
+   * still contain identical audio or represent the same recording. Unknown
+   * lengths are also always retained for later inspection.
+   */
+  void candidateCensus() throws Exception {
+    check();
+    // Aggregate in SQLite instead of transferring one row for every
+    // distinct (scope, size) pair to Java. This is advisory only.
+    String candidates =
+        "SELECT coalesce(sum(n),0) FROM "
+            + "(SELECT count(*) AS n FROM files WHERE r=? AND bytes>0 "
+            + "GROUP BY scope,bytes HAVING count(*)>1)";
+    long potential;
+    long unknown;
+    try (Cursor c = query(candidates, "" + run)) {
+      potential = c.moveToFirst() ? c.getLong(0) : 0;
+    }
+    check();
+    try (Cursor c = query("SELECT count(*) FROM files WHERE r=? AND bytes<=0", "" + run)) {
+      unknown = c.moveToFirst() ? c.getLong(0) : 0;
+    }
+    event("מועמדים לפי גודל",
+        "מועמדים אפשריים לזהות קובץ: " + potential
+            + " · גודל לא ידוע: " + unknown
+            + " · יתר הקבצים עדיין נבדקים לזיהוי שמע והקלטה");
+  }
+
+  /**
+   * Only the full-file-only configuration can discard known-size singletons.
+   * Unknown-size files remain candidates, as do all peers in their scope.
+   * Never use this optimization when audio content matching is enabled.
+   */
+  Set<Long> fullOnlyCandidates() throws Exception {
+    Set<Long> ids = new HashSet<>();
+    String sql =
+        "WITH unknown AS (SELECT scope FROM files WHERE r=? AND bytes<=0 "
+            + "GROUP BY scope), repeated AS (SELECT scope,bytes FROM files "
+            + "WHERE r=? AND bytes>0 GROUP BY scope,bytes HAVING count(*)>1) "
+            + "SELECT f.id FROM files f LEFT JOIN unknown u ON u.scope=f.scope "
+            + "LEFT JOIN repeated p ON p.scope=f.scope AND p.bytes=f.bytes "
+            + "WHERE f.r=? AND (f.bytes<=0 OR u.scope IS NOT NULL OR p.bytes IS NOT NULL)";
+    try (Cursor rows = query(sql, "" + run, "" + run, "" + run)) {
+      while (rows.moveToNext()) {
+        check();
+        ids.add(rows.getLong(0));
+      }
+    }
+    return ids;
+  }
+
   void readFiles() throws Exception {
     int threads = Math.min(3, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     AtomicInteger finished = new AtomicInteger();
     ExecutorService pool = Executors.newFixedThreadPool(threads);
     CompletionService<Void> results = new ExecutorCompletionService<>(pool);
+    // Limit simultaneous reads per storage volume, rather than forcing every
+    // provider through the same global concurrency. A volume's provider may
+    // serialize reads internally; one active reader avoids competing seeks.
+    ConcurrentHashMap<String, Semaphore> volumeGates = new ConcurrentHashMap<>();
+    ConcurrentHashMap<String, AtomicInteger> readsByStorage = new ConcurrentHashMap<>();
+    AtomicInteger reused = new AtomicInteger();
+    java.util.concurrent.atomic.AtomicLong avoidedBytes = new java.util.concurrent.atomic.AtomicLong();
+    java.util.concurrent.atomic.AtomicLong cacheLookupNanos =
+        new java.util.concurrent.atomic.AtomicLong();
     int pending = 0;
-    try (Cursor rows = query("SELECT id FROM files WHERE r=" + run + " ORDER BY id")) {
+    // Mode 4 with audio content disabled performs full-file matching only.
+    // In every other configuration the complete discovery set is analyzed.
+    Set<Long> eligible = mode == 4 && !audioContent ? fullOnlyCandidates() : null;
+    AtomicInteger skipped = new AtomicInteger();
+    // Process obvious exact-byte-size candidate groups first, so their
+    // results can become available earlier. This is ordering only: every
+    // remaining file is still read for audio and recording comparisons.
+    String order =
+        "SELECT f.id,f.volume,f.uri FROM files f LEFT JOIN "
+            + "(SELECT scope,bytes FROM files WHERE r=? AND bytes>0 "
+            + "GROUP BY scope,bytes HAVING count(*)>1) peers "
+            + "ON peers.scope=f.scope AND peers.bytes=f.bytes "
+            + "WHERE f.r=? ORDER BY CASE WHEN peers.bytes IS NULL THEN 1 ELSE 0 END,f.id";
+    try (Cursor rows = query(order, "" + run, "" + run)) {
       int total = rows.getCount();
       while (rows.moveToNext()) {
         check();
         long id = rows.getLong(0);
+        if (eligible != null && !eligible.contains(id)) {
+          skipped.incrementAndGet();
+          progress = "קריאת קובצי המוזיקה · " + finished.incrementAndGet() + " / " + total;
+          continue;
+        }
+        String volume = rows.getString(1);
+        // SAF providers may expose multiple logical volumes through one
+        // serial backend. Gate by provider authority for those URIs.
+        Uri fileUri = Uri.parse(rows.getString(2));
+        String authority = fileUri.getAuthority();
+        String storageKey = "media".equals(authority)
+            ? "media:" + (volume == null ? "" : volume)
+            : "provider:" + (authority == null ? "" : authority);
+        Semaphore gate = volumeGates.computeIfAbsent(storageKey, key -> new Semaphore(1));
         results.submit(
             () -> {
               check();
               try (Cursor c = query("SELECT * FROM files WHERE id=" + id)) {
                 if (!c.moveToFirst()) throw new IOException("אין רשומה");
                 try {
-                  inspect(c);
+                  // Reuse verified previous results before waiting for a
+                  // storage reader. A cache hit performs no content I/O.
+                  long cacheStart = System.nanoTime();
+                  boolean cacheHit = reuse(c);
+                  cacheLookupNanos.addAndGet(System.nanoTime() - cacheStart);
+                  if (cacheHit) {
+                    reused.incrementAndGet();
+                    long knownSize = num(c, "bytes");
+                    if (knownSize > 0) avoidedBytes.addAndGet(knownSize);
+                  } else {
+                    while (!gate.tryAcquire(200, TimeUnit.MILLISECONDS)) check();
+                    try {
+                      inspect(c);
+                    } finally {
+                      gate.release();
+                    }
+                    readsByStorage.computeIfAbsent(storageKey, key -> new AtomicInteger())
+                        .incrementAndGet();
+                  }
                 } catch (InterruptedException e) {
                   throw e;
                 } catch (Exception e) {
@@ -791,6 +982,19 @@ final class Library {
         }
       }
       while (pending-- > 0) results.take().get();
+      // Count only validated cache hits: no estimate is treated as a saved
+      // read unless the unchanged-file revision check actually succeeded.
+      event("סינון קבצים ללא מועמד",
+          "קבצים שלא נקראו במצב קובץ בלבד: " + skipped.get());
+      event("חיסכון בקריאה",
+          "קבצים מהמטמון: " + reused.get()
+              + " · בתים שלא נקראו מחדש: " + avoidedBytes.get()
+              + " · זמן חיפוש מטמון מצטבר במילישניות: "
+              + TimeUnit.NANOSECONDS.toMillis(cacheLookupNanos.get()));
+      // Per-backend counts help compare future concurrency policies without
+      // exposing individual filenames or requiring another pass over files.
+      for (Map.Entry<String, AtomicInteger> entry : readsByStorage.entrySet())
+        event("קריאות לפי אחסון", entry.getKey() + " · " + entry.getValue().get());
     } finally {
       pool.shutdownNow();
       while (!pool.awaitTermination(1, TimeUnit.SECONDS)) progress = "ממתינים לסיום הקריאה מהכונן";
@@ -819,7 +1023,15 @@ final class Library {
             lock.acquire(3600000);
             JSONObject o = new JSONObject(config);
             strict = o.optBoolean("strict", false);
+            audioContent = o.optBoolean("audioContent", true);
             cached.set(0);
+            metadataByDigest.clear();
+            synchronized (acousticByDigest) {
+              acousticByDigest.clear();
+            }
+            acousticReuseHits.set(0);
+            sharedMetadataHits.set(0);
+            sharedMetadataMisses.set(0);
             staged.set(0);
             direct.set(0);
             policy = o.getInt("policy");
@@ -827,6 +1039,13 @@ final class Library {
             JSONArray roots = o.getJSONArray("roots");
             exclusions.clear();
             protectedRoots.clear();
+            ignoredKeys.clear();
+            try (Cursor ignored = query("SELECT k FROM ignored")) {
+              while (ignored.moveToNext()) {
+                check();
+                ignoredKeys.add(ignored.getString(0));
+              }
+            }
             seen = 0;
             sql("INSERT INTO runs VALUES(?,?,?,?,0,0,0)", id, "פעילה", config, VERSION);
             if (mode == 5) sql("INSERT INTO refreshes VALUES(?)", run);
@@ -866,8 +1085,14 @@ final class Library {
             }
             long discovery = SystemClock.elapsedRealtime();
             recordTime("גילוי", begin, seen);
+            candidateCensus();
             readFiles();
             recordTime("קריאה", discovery, direct.get() + staged.get() + cached.get());
+            event("שימוש חוזר בניתוח אקוסטי",
+                "תוצאות שחסכו ניתוח חוזר: " + acousticReuseHits.get());
+            event("מטמון מטא־דאטה",
+                "פגיעות בזיכרון: " + sharedMetadataHits.get()
+                    + " · חיפושי מטמון במסד: " + sharedMetadataMisses.get());
             event(
                 "אופן הקריאה",
                 "קריאה ישירה: "

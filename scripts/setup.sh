@@ -3,7 +3,14 @@ set -euo pipefail
 mkdir -p build/deps
 cd build
 fetch(){
-  if [[ ! -s $2 ]]; then curl -fsSL --retry 3 "$1" -o "$2.part"; mv "$2.part" "$2"; fi
+  if [[ ! -s $2 ]]; then
+    # Transient repository throttling (HTTP 429) should not fail the build
+    # after only a few seconds. Never publish a partially downloaded file.
+    rm -f "$2.part"
+    curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 \
+      "$1" -o "$2.part"
+    mv "$2.part" "$2"
+  fi
 }
 m=https://repo.maven.apache.org/maven2
 fetch "$m/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar" ecj.jar
